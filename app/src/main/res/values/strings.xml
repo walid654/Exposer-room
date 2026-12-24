@@ -1,0 +1,268 @@
+<resources>
+    <string name="app_name">Exposure</string>
+    <string name="splash_tagline">NON-DESTRUCTIVE DARKROOM</string>
+    <string name="library_title">Exposure</string>
+    <string name="library_subtitle">Phase 1 Studio</string>
+    <string name="import_photo">Import Photo</string>
+    <string name="import_file">Import File</string>
+    <string name="empty_library_title">Your Darkroom Is Ready</string>
+    <string name="empty_library_body">Import a JPEG, PNG, HEIC, or high-resolution photo to edit non-destructively with 32-bit GPU color precision.</string>
+    <string name="edited_badge">Edited</string>
+    <string name="remove_from_library">Remove from Library</string>
+    <string name="remove_confirm_title">Remove from Exposure?</string>
+    <string name="remove_confirm_body">This removes the project and edit parameters from Exposure. Your original gallery file will never be touched.</string>
+    <string name="cancel">Cancel</string>
+    <string name="remove">Remove</string>
+
+    <!-- Tools -->
+    <string name="tool_light">Light</string>
+    <string name="tool_color">Color</string>
+    <string name="tool_crop">Crop</string>
+
+    <!-- Light sliders -->
+    <string name="param_exposure">Exposure</string>
+    <string name="param_contrast">Contrast</string>
+    <string name="param_highlights">Highlights</string>
+    <string name="param_shadows">Shadows</string>
+    <string name="param_whites">Whites</string>
+    <string name="param_blacks">Blacks</string>
+
+    <!-- Color sliders -->
+    <string name="param_temp">Temp</string>
+    <string name="param_tint">Tint</string>
+    <string name="param_vibrance">Vibrance</string>
+    <string name="param_saturation">Saturation</string>
+    <string name="wb_eyedropper">WB Eyedropper</string>
+    <string name="wb_eyedropper_hint">Tap a neutral gray or white area on the photo</string>
+
+    <!-- Crop & Geometry -->
+    <string name="crop_aspect_original">Original</string>
+    <string name="crop_aspect_free">Free</string>
+    <string name="crop_straighten">Straighten</string>
+    <string name="crop_rotate_left">Rotate 90° L</string>
+    <string name="crop_rotate_right">Rotate 90° R</string>
+    <string name="crop_flip_h">Flip H</string>
+    <string name="crop_flip_v">Flip V</string>
+    <string name="crop_reset">Reset Crop</string>
+
+    <!-- Top bar & workflow -->
+    <string name="back_to_library">Library</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="before_after">Compare</string>
+    <string name="before_label">BEFORE</string>
+    <string name="after_label">AFTER</string>
+    <string name="histogram">Histogram</string>
+    <string name="reset_all">Reset All</string>
+    <string name="reset_light">Reset Light</string>
+    <string name="reset_color">Reset Color</string>
+    <string name="export_action">Export</string>
+    <string name="photo_info">Info</string>
+    <string name="double_tap_reset_hint">Double-tap slider to reset</string>
+
+    <!-- Export -->
+    <string name="export_title">Export Photo</string>
+    <string name="export_format">Format</string>
+    <string name="export_quality">Quality</string>
+    <string name="export_resolution">Resolution</string>
+    <string name="export_res_original">Original</string>
+    <string name="export_res_large">Large (2048px)</string>
+    <string name="export_res_medium">Medium (1200px)</string>
+    <string name="export_res_small">Small (800px)</string>
+    <string name="export_watermark">Exposure Watermark</string>
+    <string name="export_save_gallery">Save to Gallery</string>
+    <string name="export_share">Share</string>
+    <string name="exporting_progress">Rendering full resolution…</string>
+    <string name="export_success">Saved to Gallery</string>
+    <string name="export_error">Export failed</string>
+
+    <!-- EXIF Info -->
+    <string name="exif_title">Image Details</string>
+    <string name="exif_dimensions">Dimensions</string>
+    <string name="exif_camera">Camera</string>
+    <string name="exif_exposure">Settings</string>
+    <string name="exif_date">Captured</string>
+    <string name="exif_size">File Size</string>
+    <string name="exif_unknown">Unavailable</string>
+
+    <!-- Language -->
+    <string name="language_label">Language</string>
+    <string name="lang_en">English</string>
+    <string name="lang_bn">বাংলা</string>
+    <string name="importing_photo">Importing high-res photo…</string>
+    <string name="import_failed">Could not import selected photo</string>
+    <!-- Masking -->
+    <string name="tool_masking">Masking</string>
+    <string name="mask_create_title">Create new Mask</string>
+    <string name="mask_add_title">Add to Mask</string>
+    <string name="mask_subtract_title">Subtract from Mask</string>
+    <string name="mask_intersect_title">Intersect Mask</string>
+    <string name="mask_people">Subject</string>
+    <string name="mask_people_sub">Detect character &amp; people</string>
+    <string name="mask_select_subject">Select Subject</string>
+    <string name="mask_select_sky">Select Sky</string>
+    <string name="mask_select_background">Select Background</string>
+    <string name="mask_brush">Brush</string>
+    <string name="mask_linear_gradient">Linear Gradient</string>
+    <string name="mask_radial_gradient">Radial Gradient</string>
+    <string name="mask_color_range">Color Range</string>
+    <string name="mask_luminance_range">Luminance Range</string>
+    <string name="mask_detecting">Detecting selection…</string>
+    <string name="mask_empty_title">Local Adjustments</string>
+    <string name="mask_empty_body">Tap + to isolate Subject, Background, Sky, or paint with Brush &amp; Gradients.</string>
+    <string name="mask_overlay_toggle">Overlay</string>
+    <string name="mask_invert">Invert</string>
+    <string name="mask_add_btn">Add</string>
+    <string name="mask_subtract_btn">Subtract</string>
+    <string name="mask_intersect_btn">Intersect</string>
+    <string name="mask_delete">Delete</string>
+    <string name="mask_brush_size">Size</string>
+    <string name="mask_brush_feather">Feather</string>
+    <string name="mask_brush_flow">Flow</string>
+    <string name="mask_brush_erase">Eraser</string>
+    <string name="mask_brush_paint">Paint</string>
+    <string name="mask_color_pick_hint">Tap a color on the photo to select its range</string>
+    <string name="mask_color_tolerance">Refine</string>
+    <string name="mask_luma_min">Shadow Limit</string>
+    <string name="mask_luma_max">Highlight Limit</string>
+    <string name="mask_luma_falloff">Smoothness</string>
+    <string name="mask_radial_feather">Feather</string>
+    <string name="mask_ai_edge_refine">Edge Refine</string>
+    <string name="mask_tab_adjust">Adjust</string>
+    <string name="mask_tab_refine">Mask Tool</string>
+    <string name="mask_max_reached">Maximum 6 masks reached</string>
+
+    <!-- Primary Nav & Edit Strip -->
+    <string name="nav_presets">Presets</string>
+    <string name="nav_edit">Edit</string>
+    <string name="tool_auto">Auto</string>
+    <string name="tool_blur">Blur</string>
+    <string name="tool_effects">Effects</string>
+    <string name="tool_detail">Detail</string>
+    <string name="tool_optics">Optics</string>
+    <string name="tool_profiles">Profiles</string>
+
+    <!-- Light Curve -->
+    <string name="btn_curve">Curve</string>
+    <string name="curve_reset">Reset Curve</string>
+
+    <!-- Color B&W, Grading, Mix -->
+    <string name="btn_bw">B&amp;W</string>
+    <string name="btn_grading">Grading</string>
+    <string name="btn_mix">Mix</string>
+    <string name="grading_shadows">Shadows</string>
+    <string name="grading_midtones">Midtones</string>
+    <string name="grading_highlights">Highlights</string>
+    <string name="grading_global">Global</string>
+    <string name="grading_luminance">Luminance</string>
+    <string name="grading_blending">Blending</string>
+    <string name="grading_balance">Balance</string>
+    <string name="mix_title">Color Mix</string>
+    <string name="mix_hue">Hue</string>
+    <string name="mix_saturation">Saturation</string>
+    <string name="mix_luminance">Luminance</string>
+
+    <!-- Lens Blur -->
+    <string name="blur_title">Lens Blur</string>
+    <string name="blur_amount">Blur amount</string>
+    <string name="blur_bokeh_circle">Circle</string>
+    <string name="blur_bokeh_bubble">Bubble</string>
+    <string name="blur_bokeh_5blade">5-blade</string>
+    <string name="blur_bokeh_ring">Ring</string>
+    <string name="blur_bokeh_oval">Oval</string>
+    <string name="blur_bokeh_cateye">Cat eye</string>
+    <string name="blur_focus">Focus</string>
+    <string name="blur_focus_subject">Subject Focus</string>
+    <string name="blur_focus_bg">Background Focus</string>
+    <string name="blur_detecting_depth">Analyzing portrait &amp; hair edges…</string>
+    <string name="blur_online_ai_label">Online AI Matte</string>
+    <string name="blur_worker_setup">Worker URL</string>
+    <string name="blur_refresh_matte">Refresh</string>
+    <string name="blur_status_online_depth">Cloudflare AI Matte + Depth Anything V2</string>
+    <string name="blur_status_ondevice_depth">On-Device Matte + Depth Anything V2</string>
+    <string name="blur_status_offline">Offline — switched to on-device models</string>
+    <string name="blur_status_limit_9422">Cloudflare free monthly limit (9422) reached — using on-device models</string>
+    <string name="blur_status_not_configured">Worker URL not set — using on-device models</string>
+    <string name="blur_status_consent_declined">Upload declined — using on-device models</string>
+    <string name="blur_status_online_error">Online AI unreachable — switched to on-device models</string>
+    <string name="blur_status_depth_offline">Depth model not cached offline — using subject matte</string>
+    <string name="blur_consent_title">Allow Online AI Segmentation?</string>
+    <string name="blur_consent_body">Exposure can upload a resized proxy of this photo to your Cloudflare Worker (segment=foreground) for razor-sharp hair and subject cutouts. Uploads are processed in memory and deleted immediately after processing. Depth estimation runs locally on your phone with Depth Anything V2 Small.</string>
+    <string name="blur_consent_allow">Allow &amp; Process</string>
+    <string name="blur_consent_ondevice">Use On-Device Only</string>
+    <string name="blur_worker_dialog_title">Cloudflare Worker Endpoint</string>
+    <string name="blur_worker_dialog_body">Enter your public Cloudflare Worker URL (no API keys or secrets are ever stored in the app). Deploy the included cloudflare-worker script with Wrangler and paste its workers.dev URL below.</string>
+    <string name="blur_worker_url_hint">https://exposure-lens-blur-worker.example.workers.dev</string>
+    <string name="blur_worker_save">Save &amp; Analyze</string>
+    <string name="blur_worker_use_local">Use On-Device</string>
+
+    <!-- Effects -->
+    <string name="effects_vignette">Vignette</string>
+    <string name="effects_grain">Grain</string>
+    <string name="param_texture">Texture</string>
+    <string name="param_clarity">Clarity</string>
+    <string name="param_dehaze">Dehaze</string>
+    <string name="param_amount">Amount</string>
+    <string name="param_midpoint">Midpoint</string>
+    <string name="param_feather">Feather</string>
+    <string name="param_size">Size</string>
+    <string name="param_roughness">Roughness</string>
+
+    <!-- Detail -->
+    <string name="detail_sharpening">Sharpening</string>
+    <string name="detail_noise">Noise</string>
+    <string name="detail_color_noise">Color noise</string>
+    <string name="param_radius">Radius</string>
+    <string name="param_detail">Detail</string>
+    <string name="param_masking">Masking</string>
+    <string name="param_noise_reduction">Noise Reduction</string>
+    <string name="param_color_noise_reduction">Color Noise Reduction</string>
+    <string name="param_smoothness">Smoothness</string>
+
+    <!-- Optics -->
+    <string name="optics_ca">Remove Chromatic Aberration</string>
+    <string name="optics_lens">Enable Lens Corrections</string>
+
+    <!-- Geometry & Crop -->
+    <string name="crop_aspects">Aspects</string>
+    <string name="crop_rotate">Rotate</string>
+    <string name="crop_auto_geometry">Auto geometry</string>
+    <string name="geometry_title">Geometry</string>
+    <string name="geometry_manual">Manual Transforms</string>
+    <string name="geometry_auto">Auto</string>
+    <string name="geometry_level">Level</string>
+    <string name="geometry_vertical_mode">Vertical</string>
+    <string name="geometry_full">Full</string>
+    <string name="geometry_distortion">Distortion</string>
+    <string name="geometry_vertical">Vertical</string>
+    <string name="geometry_horizontal">Horizontal</string>
+    <string name="geometry_aspect">Aspect</string>
+    <string name="geometry_scale">Scale</string>
+    <string name="geometry_x_offset">X Offset</string>
+    <string name="geometry_y_offset">Y Offset</string>
+    <string name="geometry_constrain">Constrain Crop</string>
+
+    <!-- Profiles & Presets -->
+    <string name="profiles_amount">Profile Amount</string>
+    <string name="profile_none">Original</string>
+    <string name="profile_standard">Exposure Standard</string>
+    <string name="profile_vivid">Vivid</string>
+    <string name="profile_portrait">Portrait Soft</string>
+    <string name="profile_cinematic">Cinematic</string>
+    <string name="profile_warm_film">Warm Film</string>
+    <string name="profile_matte">Matte Moody</string>
+    <string name="profile_bw">B&amp;W Contrast</string>
+    <string name="profile_bw_contrast">B&amp;W Contrast</string>
+    <string name="profile_landscape">Crisp Landscape</string>
+    <string name="presets_title">Presets</string>
+    <string name="preset_original">Original</string>
+    <string name="preset_golden_portrait">Golden Portrait</string>
+    <string name="preset_clean_crisp">Clean Crisp</string>
+    <string name="preset_moody_cinema">Moody Cinema</string>
+    <string name="preset_warm_film">Warm Film</string>
+    <string name="preset_bw_noir">B&amp;W Noir</string>
+
+    <string name="reset_action">Reset</string>
+    <string name="close">Close</string>
+    <string name="done">Done</string>
+</resources>

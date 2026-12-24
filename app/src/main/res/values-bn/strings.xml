@@ -1,0 +1,268 @@
+<resources>
+    <string name="app_name">Exposure</string>
+    <string name="splash_tagline">নন-ডেস্ট্রাক্টিভ ডার্করুম</string>
+    <string name="library_title">Exposure</string>
+    <string name="library_subtitle">ফেজ ১ স্টুডিও</string>
+    <string name="import_photo">ছবি আমদানি</string>
+    <string name="import_file">ফাইল খুলুন</string>
+    <string name="empty_library_title">আপনার ডার্করুম প্রস্তুত</string>
+    <string name="empty_library_body">৩২-বিট GPU কালার নির্ভুলতায় মূল ফাইল অপরিবর্তিত রেখে এডিট করতে JPEG, PNG বা HEIC ছবি আমদানি করুন।</string>
+    <string name="edited_badge">এডিটেড</string>
+    <string name="remove_from_library">লাইব্রেরি থেকে সরান</string>
+    <string name="remove_confirm_title">Exposure থেকে সরাবেন?</string>
+    <string name="remove_confirm_body">এতে Exposure থেকে প্রজেক্ট ও এডিট প্যারামিটার মুছে যাবে। আপনার গ্যালারির মূল ছবিতে কোনো পরিবর্তন হবে না।</string>
+    <string name="cancel">বাতিল</string>
+    <string name="remove">সরান</string>
+
+    <!-- Tools -->
+    <string name="tool_light">আলো</string>
+    <string name="tool_color">রঙ</string>
+    <string name="tool_crop">ক্রপ</string>
+
+    <!-- Light sliders -->
+    <string name="param_exposure">এক্সপোজার</string>
+    <string name="param_contrast">কনট্রাস্ট</string>
+    <string name="param_highlights">হাইলাইটস</string>
+    <string name="param_shadows">শ্যাডোস</string>
+    <string name="param_whites">হোয়াইটস</string>
+    <string name="param_blacks">ব্ল্যাকস</string>
+
+    <!-- Color sliders -->
+    <string name="param_temp">তাপমাত্রা</string>
+    <string name="param_tint">টিন্ট</string>
+    <string name="param_vibrance">ভাইব্র্যান্স</string>
+    <string name="param_saturation">স্যাচুরেশন</string>
+    <string name="wb_eyedropper">হোয়াইট ব্যালেন্স পিকার</string>
+    <string name="wb_eyedropper_hint">ছবির একটি নিরপেক্ষ ধূসর বা সাদা অংশে ট্যাপ করুন</string>
+
+    <!-- Crop & Geometry -->
+    <string name="crop_aspect_original">মূল অনুপাত</string>
+    <string name="crop_aspect_free">মুক্ত</string>
+    <string name="crop_straighten">সোজা করুন</string>
+    <string name="crop_rotate_left">৯০° বামে</string>
+    <string name="crop_rotate_right">৯০° ডানে</string>
+    <string name="crop_flip_h">অনুভূমিক ফ্লিপ</string>
+    <string name="crop_flip_v">উল্লম্ব ফ্লিপ</string>
+    <string name="crop_reset">ক্রপ রিসেট</string>
+
+    <!-- Top bar & workflow -->
+    <string name="back_to_library">লাইব্রেরি</string>
+    <string name="undo">আনডু</string>
+    <string name="redo">রিডু</string>
+    <string name="before_after">তুলনা</string>
+    <string name="before_label">আগে</string>
+    <string name="after_label">পরে</string>
+    <string name="histogram">হিস্টোগ্রাম</string>
+    <string name="reset_all">সব রিসেট</string>
+    <string name="reset_light">আলো রিসেট</string>
+    <string name="reset_color">রঙ রিসেট</string>
+    <string name="export_action">এক্সপোর্ট</string>
+    <string name="photo_info">তথ্য</string>
+    <string name="double_tap_reset_hint">রিসেট করতে স্লাইডারে ডাবল-ট্যাপ করুন</string>
+
+    <!-- Export -->
+    <string name="export_title">ছবি এক্সপোর্ট</string>
+    <string name="export_format">ফরম্যাট</string>
+    <string name="export_quality">মান</string>
+    <string name="export_resolution">রেজোলিউশন</string>
+    <string name="export_res_original">মূল আকার</string>
+    <string name="export_res_large">বড় (২০৪৮px)</string>
+    <string name="export_res_medium">মাঝারি (১২০০px)</string>
+    <string name="export_res_small">ছোট (৮০০px)</string>
+    <string name="export_watermark">Exposure ওয়াটারমার্ক</string>
+    <string name="export_save_gallery">গ্যালারিতে সংরক্ষণ</string>
+    <string name="export_share">শেয়ার</string>
+    <string name="exporting_progress">পূর্ণ রেজোলিউশনে রেন্ডার হচ্ছে…</string>
+    <string name="export_success">গ্যালারিতে সংরক্ষিত হয়েছে</string>
+    <string name="export_error">এক্সপোর্ট ব্যর্থ হয়েছে</string>
+
+    <!-- EXIF Info -->
+    <string name="exif_title">ছবির বিবরণ</string>
+    <string name="exif_dimensions">মাত্রা</string>
+    <string name="exif_camera">ক্যামেরা</string>
+    <string name="exif_exposure">সেটিংস</string>
+    <string name="exif_date">ধারণের সময়</string>
+    <string name="exif_size">ফাইলের আকার</string>
+    <string name="exif_unknown">তথ্য নেই</string>
+
+    <!-- Language -->
+    <string name="language_label">ভাষা</string>
+    <string name="lang_en">English</string>
+    <string name="lang_bn">বাংলা</string>
+    <string name="importing_photo">উচ্চ-রেজোলিউশনের ছবি আমদানি হচ্ছে…</string>
+    <string name="import_failed">ছবিটি আমদানি করা যায়নি</string>
+    <!-- Masking -->
+    <string name="tool_masking">মাস্কিং</string>
+    <string name="mask_create_title">নতুন মাস্ক তৈরি করুন</string>
+    <string name="mask_add_title">মাস্কে যোগ করুন</string>
+    <string name="mask_subtract_title">মাস্ক থেকে বাদ দিন</string>
+    <string name="mask_intersect_title">মাস্ক ইন্টারসেক্ট</string>
+    <string name="mask_people">সাবজেক্ট</string>
+    <string name="mask_people_sub">মানুষ ও ক্যারেক্টার শনাক্ত করুন</string>
+    <string name="mask_select_subject">সিলেক্ট সাবজেক্ট</string>
+    <string name="mask_select_sky">সিলেক্ট স্কাই</string>
+    <string name="mask_select_background">সিলেক্ট ব্যাকগ্রাউন্ড</string>
+    <string name="mask_brush">ব্রাশ</string>
+    <string name="mask_linear_gradient">লিনিয়ার গ্রেডিয়েন্ট</string>
+    <string name="mask_radial_gradient">রেডিয়াল গ্রেডিয়েন্ট</string>
+    <string name="mask_color_range">কালার রেঞ্জ</string>
+    <string name="mask_luminance_range">লুমিন্যান্স রেঞ্জ</string>
+    <string name="mask_detecting">নির্ভুল সিলেকশন তৈরি হচ্ছে…</string>
+    <string name="mask_empty_title">লোকাল অ্যাডজাস্টমেন্ট</string>
+    <string name="mask_empty_body">সাবজেক্ট, ব্যাকগ্রাউন্ড, স্কাই আলাদা করতে অথবা ব্রাশ ও গ্রেডিয়েন্ট ব্যবহার করতে + চাপুন।</string>
+    <string name="mask_overlay_toggle">ওভারলে</string>
+    <string name="mask_invert">ইনভার্ট</string>
+    <string name="mask_add_btn">যোগ</string>
+    <string name="mask_subtract_btn">বাদ</string>
+    <string name="mask_intersect_btn">ইন্টারসেক্ট</string>
+    <string name="mask_delete">মুছুন</string>
+    <string name="mask_brush_size">আকার</string>
+    <string name="mask_brush_feather">ফেদার</string>
+    <string name="mask_brush_flow">ফ্লো</string>
+    <string name="mask_brush_erase">ইরেজার</string>
+    <string name="mask_brush_paint">পেইন্ট</string>
+    <string name="mask_color_pick_hint">রেঞ্জ সিলেক্ট করতে ছবির পছন্দের রঙে ট্যাপ করুন</string>
+    <string name="mask_color_tolerance">রিফাইন</string>
+    <string name="mask_luma_min">শ্যাডো সীমা</string>
+    <string name="mask_luma_max">হাইলাইট সীমা</string>
+    <string name="mask_luma_falloff">মসৃণতা</string>
+    <string name="mask_radial_feather">ফেদার</string>
+    <string name="mask_ai_edge_refine">এজ রিফাইন</string>
+    <string name="mask_tab_adjust">অ্যাডজাস্ট</string>
+    <string name="mask_tab_refine">মাস্ক টুল</string>
+    <string name="mask_max_reached">সর্বোচ্চ ৬টি মাস্ক ব্যবহার করা যাবে</string>
+
+    <!-- Primary Nav & Edit Strip -->
+    <string name="nav_presets">প্রিসেটস</string>
+    <string name="nav_edit">এডিট</string>
+    <string name="tool_auto">অটো</string>
+    <string name="tool_blur">ব্লার</string>
+    <string name="tool_effects">ইফেক্টস</string>
+    <string name="tool_detail">ডিটেইল</string>
+    <string name="tool_optics">অপটিকস</string>
+    <string name="tool_profiles">প্রোফাইলস</string>
+
+    <!-- Light Curve -->
+    <string name="btn_curve">কার্ভ</string>
+    <string name="curve_reset">কার্ভ রিসেট</string>
+
+    <!-- Color B&W, Grading, Mix -->
+    <string name="btn_bw">সাদা-কালো</string>
+    <string name="btn_grading">গ্রেডিং</string>
+    <string name="btn_mix">মিক্স</string>
+    <string name="grading_shadows">শ্যাডোস</string>
+    <string name="grading_midtones">মিডটোনস</string>
+    <string name="grading_highlights">হাইলাইটস</string>
+    <string name="grading_global">গ্লোবাল</string>
+    <string name="grading_luminance">লুমিন্যান্স</string>
+    <string name="grading_blending">ব্লেন্ডিং</string>
+    <string name="grading_balance">ব্যালেন্স</string>
+    <string name="mix_title">কালার মিক্স</string>
+    <string name="mix_hue">হিউ</string>
+    <string name="mix_saturation">স্যাচুরেশন</string>
+    <string name="mix_luminance">লুমিন্যান্স</string>
+
+    <!-- Lens Blur -->
+    <string name="blur_title">লেন্স ব্লার</string>
+    <string name="blur_amount">ব্লার পরিমাণ</string>
+    <string name="blur_bokeh_circle">সার্কেল</string>
+    <string name="blur_bokeh_bubble">বাবল</string>
+    <string name="blur_bokeh_5blade">৫-ব্লেড</string>
+    <string name="blur_bokeh_ring">রিং</string>
+    <string name="blur_bokeh_oval">ওভাল</string>
+    <string name="blur_bokeh_cateye">ক্যাট আই</string>
+    <string name="blur_focus">ফোকাস</string>
+    <string name="blur_focus_subject">সাবজেক্ট ফোকাস</string>
+    <string name="blur_focus_bg">ব্যাকগ্রাউন্ড ফোকাস</string>
+    <string name="blur_detecting_depth">চুল ও ব্যাকগ্রাউন্ড নিখুঁতভাবে আলাদা হচ্ছে…</string>
+    <string name="blur_online_ai_label">অনলাইন AI ম্যাট</string>
+    <string name="blur_worker_setup">Worker URL</string>
+    <string name="blur_refresh_matte">রিফ্রেশ</string>
+    <string name="blur_status_online_depth">Cloudflare AI ম্যাট + Depth Anything V2</string>
+    <string name="blur_status_ondevice_depth">অন-ডিভাইস ম্যাট + Depth Anything V2</string>
+    <string name="blur_status_offline">অফলাইন — অন-ডিভাইস মডেলে সুইচ করা হয়েছে</string>
+    <string name="blur_status_limit_9422">Cloudflare ফ্রি মাসিক লিমিট (9422) শেষ — অন-ডিভাইস মডেল চালু</string>
+    <string name="blur_status_not_configured">Worker URL সেট করা নেই — অন-ডিভাইস মডেল চালু</string>
+    <string name="blur_status_consent_declined">আপলোড অনুমোদিত নয় — অন-ডিভাইস মডেল চালু</string>
+    <string name="blur_status_online_error">অনলাইন AI সংযোগ হয়নি — অন-ডিভাইস মডেলে সুইচ</string>
+    <string name="blur_status_depth_offline">অফলাইনে ডেপথ মডেল নেই — সাবজেক্ট ম্যাট ব্যবহৃত হচ্ছে</string>
+    <string name="blur_consent_title">অনলাইন AI সেগমেন্টেশন অনুমোদন করবেন?</string>
+    <string name="blur_consent_body">চুল ও সাবজেক্ট নিখুঁতভাবে আলাদা করতে Exposure ছবির একটি রিসাইজড কপি আপনার Cloudflare Worker (segment=foreground)-এ পাঠাতে পারে। প্রসেসিং শেষে ছবিটি সাথে সাথে মুছে ফেলা হয় এবং ডেপথ ফোনেই Depth Anything V2 Small দিয়ে হিসাব করা হয়।</string>
+    <string name="blur_consent_allow">অনুমোদন ও প্রসেস</string>
+    <string name="blur_consent_ondevice">শুধু অন-ডিভাইস</string>
+    <string name="blur_worker_dialog_title">Cloudflare Worker এন্ডপয়েন্ট</string>
+    <string name="blur_worker_dialog_body">আপনার পাবলিক Cloudflare Worker URL দিন (অ্যাপের ভেতরে কোনো গোপন কী বা টোকেন সংরক্ষণ করা হয় না)। cloudflare-worker স্ক্রিপ্টটি Wrangler দিয়ে ডিপ্লয় করে নিচে workers.dev লিংক দিন।</string>
+    <string name="blur_worker_url_hint">https://exposure-lens-blur-worker.example.workers.dev</string>
+    <string name="blur_worker_save">সংরক্ষণ ও বিশ্লেষণ</string>
+    <string name="blur_worker_use_local">অন-ডিভাইস ব্যবহার</string>
+
+    <!-- Effects -->
+    <string name="effects_vignette">ভিনিয়েট</string>
+    <string name="effects_grain">গ্রেইন</string>
+    <string name="param_texture">টেক্সচার</string>
+    <string name="param_clarity">ক্ল্যারিটি</string>
+    <string name="param_dehaze">ডিহেজ</string>
+    <string name="param_amount">পরিমাণ</string>
+    <string name="param_midpoint">মিডপয়েন্ট</string>
+    <string name="param_feather">ফেদার</string>
+    <string name="param_size">আকার</string>
+    <string name="param_roughness">রাফনেস</string>
+
+    <!-- Detail -->
+    <string name="detail_sharpening">শার্পেনিং</string>
+    <string name="detail_noise">নয়েজ</string>
+    <string name="detail_color_noise">কালার নয়েজ</string>
+    <string name="param_radius">রেডিয়াস</string>
+    <string name="param_detail">ডিটেইল</string>
+    <string name="param_masking">মাস্কিং</string>
+    <string name="param_noise_reduction">নয়েজ রিডাকশন</string>
+    <string name="param_color_noise_reduction">কালার নয়েজ রিডাকশন</string>
+    <string name="param_smoothness">মসৃণতা</string>
+
+    <!-- Optics -->
+    <string name="optics_ca">ক্রোম্যাটিক অ্যাবারেশন সরান</string>
+    <string name="optics_lens">লেন্স কারেকশন চালু করুন</string>
+
+    <!-- Geometry & Crop -->
+    <string name="crop_aspects">অনুপাত</string>
+    <string name="crop_rotate">ঘোরান</string>
+    <string name="crop_auto_geometry">অটো জিওমেট্রি</string>
+    <string name="geometry_title">জিওমেট্রি</string>
+    <string name="geometry_manual">ম্যানুয়াল ট্রান্সফর্ম</string>
+    <string name="geometry_auto">অটো</string>
+    <string name="geometry_level">লেভেল</string>
+    <string name="geometry_vertical_mode">উল্লম্ব</string>
+    <string name="geometry_full">পূর্ণ</string>
+    <string name="geometry_distortion">ডিস্টর্শন</string>
+    <string name="geometry_vertical">উল্লম্ব</string>
+    <string name="geometry_horizontal">অনুভূমিক</string>
+    <string name="geometry_aspect">অ্যাস্পেক্ট</string>
+    <string name="geometry_scale">স্কেল</string>
+    <string name="geometry_x_offset">X অফসেট</string>
+    <string name="geometry_y_offset">Y অফসেট</string>
+    <string name="geometry_constrain">ক্রপ সীমাবদ্ধ</string>
+
+    <!-- Profiles & Presets -->
+    <string name="profiles_amount">প্রোফাইল পরিমাণ</string>
+    <string name="profile_none">মূল ছবি</string>
+    <string name="profile_standard">Exposure স্ট্যান্ডার্ড</string>
+    <string name="profile_vivid">ভিভিড</string>
+    <string name="profile_portrait">পোর্ট্রেট সফট</string>
+    <string name="profile_cinematic">সিনেম্যাটিক</string>
+    <string name="profile_warm_film">ওয়ার্ম ফিল্ম</string>
+    <string name="profile_matte">ম্যাট মুডি</string>
+    <string name="profile_bw">সাদা-কালো কনট্রাস্ট</string>
+    <string name="profile_bw_contrast">সাদা-কালো কনট্রাস্ট</string>
+    <string name="profile_landscape">ক্রিস্প ল্যান্ডস্কেপ</string>
+    <string name="presets_title">প্রিসেটস</string>
+    <string name="preset_original">মূল ছবি</string>
+    <string name="preset_golden_portrait">গোল্ডেন পোর্ট্রেট</string>
+    <string name="preset_clean_crisp">ক্লিন ক্রিস্প</string>
+    <string name="preset_moody_cinema">মুডি সিনেমা</string>
+    <string name="preset_warm_film">ওয়ার্ম ফিল্ম</string>
+    <string name="preset_bw_noir">সাদা-কালো নয়ার</string>
+
+    <string name="reset_action">রিসেট</string>
+    <string name="close">বন্ধ</string>
+    <string name="done">সম্পন্ন</string>
+</resources>

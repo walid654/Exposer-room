@@ -1,0 +1,6 @@
+{
+  "name": "Exposure",
+  "description": "Non-destructive GPU-accelerated photo editor with Light, Color, Crop, and high-res Export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
