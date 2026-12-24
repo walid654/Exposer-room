@@ -69,15 +69,18 @@ object GuidedMaskRefiner {
     }
 
     /**
-     * Soft alpha-matting variant of Guided Filter designed specifically for Lens Blur around hair.
-     * Preserves partial alpha coverage (0.15..0.85) on hair tips so background blur never forms a hard halo
-     * or cuts off curly hair strands.
+     * Two-stage 3-channel RGB Color Guided + Local Color-Line Alpha Matting filter
+     * for hair, beard curls, ear contours, and clothing edges:
+     * 1) Coarse RGB guided pass aligns low-res ML Kit boundaries onto real color contours.
+     * 2) Fine RGB guided pass resolves fine hair/beard strands.
+     * 3) Color-line matting in the unknown transition rim solves alpha = dot(I - B, F - B) / ||F - B||^2
+     *    so dark curly hair & beard strands separate cleanly from bright sky or gray road.
      */
     fun refineSoftHair(
         guideBitmap: Bitmap,
         rawMask: FloatArray,
         radius: Int = 8,
-        eps: Float = 0.0018f
+        eps: Float = 0.0008f
     ): FloatArray {
         val w = guideBitmap.width
         val h = guideBitmap.height
@@ -87,53 +90,102 @@ object GuidedMaskRefiner {
         val pixels = IntArray(n)
         guideBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
 
-        val guide = FloatArray(n)
-        for (i in 0 until n) {
-            val px = pixels[i]
-            guide[i] = (0.299f * Color.red(px) + 0.587f * Color.green(px) + 0.114f * Color.blue(px)) / 255f
-        }
-
-        val guideSq = FloatArray(n) { guide[it] * guide[it] }
-        val guideP = FloatArray(n) { guide[it] * rawMask[it] }
-
-        val meanI = boxFilter(guide, w, h, radius)
-        val meanP = boxFilter(rawMask, w, h, radius)
-        val corrI = boxFilter(guideSq, w, h, radius)
-        val corrIP = boxFilter(guideP, w, h, radius)
-
-        val a = FloatArray(n)
+        val r = FloatArray(n)
+        val g = FloatArray(n)
         val b = FloatArray(n)
         for (i in 0 until n) {
-            val varI = corrI[i] - meanI[i] * meanI[i]
-            val covIP = corrIP[i] - meanI[i] * meanP[i]
-            val ai = covIP / (varI + eps)
-            a[i] = ai
-            b[i] = meanP[i] - ai * meanI[i]
+            val px = pixels[i]
+            r[i] = Color.red(px) / 255f
+            g[i] = Color.green(px) / 255f
+            b[i] = Color.blue(px) / 255f
         }
 
-        val meanA = boxFilter(a, w, h, radius)
-        val meanB = boxFilter(b, w, h, radius)
+        // Stage 1 & 2: Tight two-scale RGB guided pass (keeps boundary within ~4px instead of bloating outward)
+        val coarseGuided = runColorGuidedDepthPass(r, g, b, rawMask, w, h, max(3, min(5, radius)), max(0.0004f, eps))
+        val fineGuided = runColorGuidedDepthPass(r, g, b, coarseGuided, w, h, 2, max(0.00025f, eps * 0.5f))
 
+        // Stage 3: Local Color-Line Alpha Matting on unknown rim pixels (0.04 < alpha < 0.94)
         val out = FloatArray(n)
-        for (i in 0 until n) {
-            val q = (meanA[i] * guide[i] + meanB[i]).coerceIn(0f, 1f)
-            // Keep solid interior (q > 0.82 -> 1.0) and clean exterior (q < 0.08 -> 0.0) while keeping wide soft alpha in hair fringe
-            val mapped = ((q - 0.08f) / 0.74f).coerceIn(0f, 1f)
-            out[i] = mapped * mapped * (3f - 2f * mapped)
+        val sampleDists = intArrayOf(3, 6, 10, 14)
+        val dx = intArrayOf(-1, 0, 1, -1, 1, -1, 0, 1)
+        val dy = intArrayOf(-1, -1, -1, 0, 0, 1, 1, 1)
+
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val i = y * w + x
+                val gVal = fineGuided[i]
+                if (gVal <= 0.04f && rawMask[i] <= 0.04f) {
+                    out[i] = 0f
+                    continue
+                }
+                if (gVal >= 0.94f && rawMask[i] >= 0.90f) {
+                    out[i] = 1f
+                    continue
+                }
+
+                var fR = 0f; var fG = 0f; var fB = 0f; var fW = 0f
+                var bR = 0f; var bG = 0f; var bB = 0f; var bW = 0f
+                for (dist in sampleDists) {
+                    val spatialW = when (dist) {
+                        3 -> 1.0f
+                        6 -> 0.65f
+                        10 -> 0.40f
+                        else -> 0.25f
+                    }
+                    for (k in 0 until 8) {
+                        val nx = (x + dx[k] * dist).coerceIn(0, w - 1)
+                        val ny = (y + dy[k] * dist).coerceIn(0, h - 1)
+                        val nIdx = ny * w + nx
+                        val nm = fineGuided[nIdx]
+                        val rm = rawMask[nIdx]
+                        if (nm > 0.82f) {
+                            val wTap = spatialW * ((nm - 0.82f) / 0.18f).coerceIn(0.1f, 1f)
+                            fR += r[nIdx] * wTap; fG += g[nIdx] * wTap; fB += b[nIdx] * wTap
+                            fW += wTap
+                        } else if (nm < 0.12f || rm < 0.08f) {
+                            val conf = max((0.12f - nm) / 0.12f, (0.08f - rm) / 0.08f).coerceIn(0.1f, 1f)
+                            val wTap = spatialW * conf
+                            bR += r[nIdx] * wTap; bG += g[nIdx] * wTap; bB += b[nIdx] * wTap
+                            bW += wTap
+                        }
+                    }
+                }
+
+                var alpha = gVal
+                if (fW > 0.05f && bW > 0.05f) {
+                    val fgR = fR / fW; val fgG = fG / fW; val fgB = fB / fW
+                    val bgR = bR / bW; val bgG = bG / bW; val bgB = bB / bW
+                    val dR = fgR - bgR; val dG = fgG - bgG; val dB = fgB - bgB
+                    val dist2 = dR * dR + dG * dG + dB * dB
+                    if (dist2 > 0.01f) { // ||F - B|| > 0.10
+                        val dotNum = (r[i] - bgR) * dR + (g[i] - bgG) * dG + (b[i] - bgB) * dB
+                        val alphaLine = (dotNum / dist2).coerceIn(0f, 1f)
+                        val sep = kotlin.math.sqrt(dist2)
+                        val sepT = ((sep - 0.08f) / 0.14f).coerceIn(0f, 1f)
+                        val sepW = sepT * sepT * (3f - 2f * sepT) * 0.90f
+                        alpha = gVal * (1f - sepW) + alphaLine * sepW
+                    }
+                }
+
+                // Clean soft S-curve: drops weak < 0.08 halo, keeps hair/beard strands natural, locks >= 0.88 solid
+                val t = ((alpha - 0.08f) / 0.80f).coerceIn(0f, 1f)
+                out[i] = t * t * (3f - 2f * t)
+            }
         }
         return out
     }
 
     /**
-     * Edge-preserving Guided Image Filter for depth maps (no harsh binary S-curve),
-     * keeping smooth depth gradients across planes while snapping depth edges cleanly
-     * onto hair/object boundaries so bokeh never produces halos.
+     * Multi-scale 3-channel RGB Color Guided Image Filter for depth maps (He et al. 2013):
+     * smooths away texture-induced depth noise across continuous regions while snapping
+     * depth boundaries cleanly onto color/hair/shirt contours (even isoluminant edges)
+     * so bokeh strength never jumps locally across flat regions or bleeds across silhouettes.
      */
     fun refineDepthWithRgb(
         guideBitmap: Bitmap,
         rawDepth: FloatArray,
-        radius: Int = 6,
-        eps: Float = 0.0025f
+        radius: Int = 10,
+        eps: Float = 0.002f
     ): FloatArray {
         val w = guideBitmap.width
         val h = guideBitmap.height
@@ -143,36 +195,110 @@ object GuidedMaskRefiner {
         val pixels = IntArray(n)
         guideBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
 
-        val guide = FloatArray(n)
-        for (i in 0 until n) {
-            val px = pixels[i]
-            guide[i] = (0.299f * Color.red(px) + 0.587f * Color.green(px) + 0.114f * Color.blue(px)) / 255f
-        }
-
-        val guideSq = FloatArray(n) { guide[it] * guide[it] }
-        val guideP = FloatArray(n) { guide[it] * rawDepth[it] }
-
-        val meanI = boxFilter(guide, w, h, radius)
-        val meanP = boxFilter(rawDepth, w, h, radius)
-        val corrI = boxFilter(guideSq, w, h, radius)
-        val corrIP = boxFilter(guideP, w, h, radius)
-
-        val a = FloatArray(n)
+        val r = FloatArray(n)
+        val g = FloatArray(n)
         val b = FloatArray(n)
         for (i in 0 until n) {
-            val varI = corrI[i] - meanI[i] * meanI[i]
-            val covIP = corrIP[i] - meanI[i] * meanP[i]
-            val ai = covIP / (varI + eps)
-            a[i] = ai
-            b[i] = meanP[i] - ai * meanI[i]
+            val px = pixels[i]
+            r[i] = Color.red(px) / 255f
+            g[i] = Color.green(px) / 255f
+            b[i] = Color.blue(px) / 255f
         }
 
-        val meanA = boxFilter(a, w, h, radius)
+        // Stage 1: Coarse edge-aware smoothing to flatten intra-plane depth jumps (e.g. grass/trees)
+        val stage1 = runColorGuidedDepthPass(r, g, b, rawDepth, w, h, max(4, radius), max(0.0008f, eps))
+        // Stage 2: Fine edge-snapping pass to tighten hair/shoulder depth transitions
+        return runColorGuidedDepthPass(r, g, b, stage1, w, h, max(2, radius / 2), max(0.0005f, eps * 0.5f))
+    }
+
+    private fun runColorGuidedDepthPass(
+        r: FloatArray,
+        g: FloatArray,
+        b: FloatArray,
+        srcDepth: FloatArray,
+        w: Int,
+        h: Int,
+        radius: Int,
+        eps: Float
+    ): FloatArray {
+        val n = w * h
+        val meanR = boxFilter(r, w, h, radius)
+        val meanG = boxFilter(g, w, h, radius)
         val meanB = boxFilter(b, w, h, radius)
+        val meanP = boxFilter(srcDepth, w, h, radius)
+
+        val rr = FloatArray(n) { r[it] * r[it] }
+        val gg = FloatArray(n) { g[it] * g[it] }
+        val bb = FloatArray(n) { b[it] * b[it] }
+        val rg = FloatArray(n) { r[it] * g[it] }
+        val rb = FloatArray(n) { r[it] * b[it] }
+        val gb = FloatArray(n) { g[it] * b[it] }
+
+        val rp = FloatArray(n) { r[it] * srcDepth[it] }
+        val gp = FloatArray(n) { g[it] * srcDepth[it] }
+        val bp = FloatArray(n) { b[it] * srcDepth[it] }
+
+        val corrRR = boxFilter(rr, w, h, radius)
+        val corrGG = boxFilter(gg, w, h, radius)
+        val corrBB = boxFilter(bb, w, h, radius)
+        val corrRG = boxFilter(rg, w, h, radius)
+        val corrRB = boxFilter(rb, w, h, radius)
+        val corrGB = boxFilter(gb, w, h, radius)
+
+        val corrRP = boxFilter(rp, w, h, radius)
+        val corrGP = boxFilter(gp, w, h, radius)
+        val corrBP = boxFilter(bp, w, h, radius)
+
+        val aR = FloatArray(n)
+        val aG = FloatArray(n)
+        val aB = FloatArray(n)
+        val bias = FloatArray(n)
+
+        for (i in 0 until n) {
+            val mr = meanR[i]
+            val mg = meanG[i]
+            val mb = meanB[i]
+            val mp = meanP[i]
+
+            val vrr = corrRR[i] - mr * mr + eps
+            val vgg = corrGG[i] - mg * mg + eps
+            val vbb = corrBB[i] - mb * mb + eps
+            val vrg = corrRG[i] - mr * mg
+            val vrb = corrRB[i] - mr * mb
+            val vgb = corrGB[i] - mg * mb
+
+            val c00 = vgg * vbb - vgb * vgb
+            val c01 = vrb * vgb - vrg * vbb
+            val c02 = vrg * vgb - vrb * vgg
+            val c11 = vrr * vbb - vrb * vrb
+            val c12 = vrb * vrg - vrr * vgb
+            val c22 = vrr * vgg - vrg * vrg
+
+            val det = vrr * c00 + vrg * c01 + vrb * c02
+            val invDet = 1f / max(det, 1e-12f)
+
+            val covR = corrRP[i] - mr * mp
+            val covG = corrGP[i] - mg * mp
+            val covB = corrBP[i] - mb * mp
+
+            val ar = (c00 * covR + c01 * covG + c02 * covB) * invDet
+            val ag = (c01 * covR + c11 * covG + c12 * covB) * invDet
+            val ab = (c02 * covR + c12 * covG + c22 * covB) * invDet
+
+            aR[i] = ar
+            aG[i] = ag
+            aB[i] = ab
+            bias[i] = mp - ar * mr - ag * mg - ab * mb
+        }
+
+        val meanAR = boxFilter(aR, w, h, radius)
+        val meanAG = boxFilter(aG, w, h, radius)
+        val meanAB = boxFilter(aB, w, h, radius)
+        val meanBias = boxFilter(bias, w, h, radius)
 
         val out = FloatArray(n)
         for (i in 0 until n) {
-            out[i] = (meanA[i] * guide[i] + meanB[i]).coerceIn(0f, 1f)
+            out[i] = (meanAR[i] * r[i] + meanAG[i] * g[i] + meanAB[i] * b[i] + meanBias[i]).coerceIn(0f, 1f)
         }
         return out
     }

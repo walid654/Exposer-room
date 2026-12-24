@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.domain.model.BlurDebugView
 import com.example.domain.model.EditParams
 import com.example.engine.masking.MaskRasterizer
 
@@ -18,6 +19,7 @@ fun ExposureGLPreview(
     packedMasks: MaskRasterizer.PackedMasks?,
     blurMatteBitmap: Bitmap?,
     editParams: EditParams,
+    blurDebugView: BlurDebugView = BlurDebugView.FINAL,
     inCropMode: Boolean,
     compareBefore: Boolean,
     overlayMaskIndex: Int,
@@ -57,8 +59,9 @@ fun ExposureGLPreview(
         glSurfaceView.requestRender()
     }
 
-    LaunchedEffect(editParams, inCropMode, compareBefore, overlayMaskIndex, zoomScale, panX, panY) {
+    LaunchedEffect(editParams, blurDebugView, inCropMode, compareBefore, overlayMaskIndex, zoomScale, panX, panY) {
         renderer.editParams = editParams
+        renderer.blurDebugView = blurDebugView
         renderer.inCropMode = inCropMode
         renderer.compareBefore = compareBefore
         renderer.overlayMaskIndex = overlayMaskIndex

@@ -161,12 +161,12 @@ class DepthAnythingEngine(
                 dw = guideBitmap.width,
                 dh = guideBitmap.height
             )
-            // Snap depth boundaries tightly to RGB edges (hair/contours) without crushing depth gradient
+            // Multi-scale edge-aware smoothing + RGB edge snapping so bokeh strength never jumps locally
             val refined = GuidedMaskRefiner.refineDepthWithRgb(
                 guideBitmap = guideBitmap,
                 rawDepth = upscaled,
-                radius = 6,
-                eps = 0.0025f
+                radius = 10,
+                eps = 0.002f
             )
 
             val focalDepth = computeSubjectFocalDepth(refined, subjectMatte)

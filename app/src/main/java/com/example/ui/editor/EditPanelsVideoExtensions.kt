@@ -20,11 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,7 +58,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.model.BlurDebugView
 import com.example.domain.model.BlurParams
+import com.example.domain.model.BlurRefineBrushMode
 import com.example.domain.model.BokehShape
 import com.example.domain.model.DetailParams
 import com.example.domain.model.EditParams
@@ -84,10 +88,24 @@ import kotlin.math.sin
 @Composable
 fun BlurPanel(
     blur: BlurParams,
+    debugView: BlurDebugView,
+    zoomRightEdge: Boolean,
+    refineActive: Boolean,
+    refineMode: BlurRefineBrushMode,
+    refineSize: Float,
+    refineFeather: Float,
+    hasRefineStrokes: Boolean,
     isGeneratingMatte: Boolean,
     blurStatusNotice: BlurStatusNotice?,
     onAmountChange: (Float) -> Unit,
     onShapeSelected: (BokehShape) -> Unit,
+    onDebugViewSelected: (BlurDebugView) -> Unit,
+    onToggleZoomRightEdge: () -> Unit,
+    onToggleRefineEdge: () -> Unit,
+    onRefineModeSelected: (BlurRefineBrushMode) -> Unit,
+    onRefineSizeChange: (Float) -> Unit,
+    onRefineFeatherChange: (Float) -> Unit,
+    onClearRefineStrokes: () -> Unit,
     onToggleFocusSubject: () -> Unit,
     onToggleOnlineAi: (Boolean) -> Unit,
     onOpenWorkerSetup: () -> Unit,
@@ -319,6 +337,198 @@ fun BlurPanel(
                     colors = SwitchDefaults.colors(checkedThumbColor = ObsidianBg, checkedTrackColor = ApertureGold)
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Debug layer inspection selector (Final / Alpha Matte / Depth Map / Inpainted BG / Blurred Layer) + Zoom Right
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = str(R.string.blur_debug_view_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+            Surface(
+                onClick = onToggleZoomRightEdge,
+                shape = RoundedCornerShape(10.dp),
+                color = if (zoomRightEdge) ApertureGold.copy(alpha = 0.18f) else PanelElevated,
+                border = BorderStroke(1.dp, if (zoomRightEdge) ApertureGold else HairlineBorder),
+                modifier = Modifier.height(48.dp).testTag("blur_zoom_right_btn")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ZoomIn,
+                        contentDescription = null,
+                        tint = if (zoomRightEdge) ApertureGold else TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = str(R.string.blur_zoom_right),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (zoomRightEdge) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (zoomRightEdge) ApertureGold else TextSecondary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                Triple(BlurDebugView.FINAL, str(R.string.blur_debug_final), "blur_debug_final"),
+                Triple(BlurDebugView.ALPHA_MATTE, str(R.string.blur_debug_matte), "blur_debug_matte"),
+                Triple(BlurDebugView.DEPTH_MAP, str(R.string.blur_debug_depth), "blur_debug_depth"),
+                Triple(BlurDebugView.INPAINTED_BG, str(R.string.blur_debug_inpaint), "blur_debug_inpaint"),
+                Triple(BlurDebugView.BLURRED_LAYER, str(R.string.blur_debug_layer), "blur_debug_layer")
+            ).forEach { (mode, label, tag) ->
+                val selected = debugView == mode
+                Surface(
+                    onClick = { onDebugViewSelected(mode) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) ApertureGold.copy(alpha = 0.16f) else PanelElevated,
+                    border = BorderStroke(1.dp, if (selected) ApertureGold else HairlineBorder),
+                    modifier = Modifier.height(48.dp).testTag(tag)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (selected) ApertureGold else TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Manual Refine Edge brush toggle + Add / Erase / Feather controls
+        Surface(
+            onClick = onToggleRefineEdge,
+            shape = RoundedCornerShape(12.dp),
+            color = if (refineActive) ApertureGold.copy(alpha = 0.16f) else PanelElevated,
+            border = BorderStroke(1.dp, if (refineActive) ApertureGold else HairlineBorder),
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("blur_refine_edge_toggle")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Brush,
+                        contentDescription = null,
+                        tint = if (refineActive) ApertureGold else TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = str(R.string.blur_refine_edge),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (refineActive) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (refineActive) ApertureGold else TextPrimary
+                    )
+                }
+                if (hasRefineStrokes) {
+                    Text(
+                        text = "${blur.refineStrokes.size}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = ApertureGold
+                    )
+                }
+            }
+        }
+
+        if (refineActive) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    Triple(BlurRefineBrushMode.ADD, str(R.string.blur_refine_add), "blur_refine_add"),
+                    Triple(BlurRefineBrushMode.ERASE, str(R.string.blur_refine_erase), "blur_refine_erase"),
+                    Triple(BlurRefineBrushMode.FEATHER, str(R.string.blur_refine_feather), "blur_refine_feather")
+                ).forEach { (mode, label, tag) ->
+                    val selected = refineMode == mode
+                    Surface(
+                        onClick = { onRefineModeSelected(mode) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) ApertureGold.copy(alpha = 0.18f) else PanelElevated,
+                        border = BorderStroke(1.dp, if (selected) ApertureGold else HairlineBorder),
+                        modifier = Modifier.height(48.dp).testTag(tag)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) ApertureGold else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                if (hasRefineStrokes) {
+                    TextButton(
+                        onClick = onClearRefineStrokes,
+                        modifier = Modifier.height(48.dp).testTag("blur_refine_clear_btn")
+                    ) {
+                        Text(str(R.string.blur_refine_clear), color = ApertureGold)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            ExposureSlider(
+                label = str(R.string.param_size),
+                value = refineSize,
+                valueRange = 0.015f..0.18f,
+                formattedValue = "${(refineSize * 100f).roundToInt()}",
+                onValueChange = onRefineSizeChange,
+                onValueChangeFinished = {},
+                testTag = "slider_blur_refine_size"
+            )
+            ExposureSlider(
+                label = str(R.string.param_feather),
+                value = refineFeather,
+                valueRange = 0.05f..1f,
+                formattedValue = "${(refineFeather * 100f).roundToInt()}%",
+                onValueChange = onRefineFeatherChange,
+                onValueChangeFinished = {},
+                testTag = "slider_blur_refine_feather"
+            )
         }
     }
 }

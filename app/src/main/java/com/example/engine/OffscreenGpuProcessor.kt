@@ -8,6 +8,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLUtils
+import com.example.domain.model.BlurDebugView
 import com.example.domain.model.EditParams
 import com.example.engine.masking.MaskRasterizer
 import java.nio.ByteBuffer
@@ -31,6 +32,7 @@ class OffscreenGpuProcessor : AutoCloseable {
     private var programPass1 = 0
     private var programPass2 = 0
     private var programBlurGuide = 0
+    private val lensBlurPipeline = LensBlurPipeline()
     private var textureId = 0
     private var maskTex0Id = 0
     private var maskTex1Id = 0
@@ -309,7 +311,23 @@ class OffscreenGpuProcessor : AutoCloseable {
             GLES20.glDisableVertexAttribArray(texG)
         }
 
-        // PASS 2 -> PBuffer Surface
+        // PASS 2A..2D -> Shared Lens Blur Pipeline
+        val runBlurPipeline = params.blur.isModified
+        if (runBlurPipeline) {
+            lensBlurPipeline.execute(
+                pass1TexId = fboColorTexId,
+                blurGuideTexId = fboGuideTexId,
+                width = outWidth,
+                height = outHeight,
+                params = params,
+                hasBlurMask = blurMaskUploaded,
+                flipYForTop = false,
+                quadVertexBuffer = vertexBuffer,
+                quadTexCoordBuffer = texCoordBuffer
+            )
+        }
+
+        // PASS 2E -> PBuffer Surface
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, outWidth, outHeight)
         GLES20.glClearColor(0f, 0f, 0f, 1f)
@@ -327,17 +345,32 @@ class OffscreenGpuProcessor : AutoCloseable {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboColorTexId)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uPass1Tex"), 0)
 
+        val smoothTex = if (runBlurPipeline) lensBlurPipeline.smoothGuideTextureId else fboGuideTexId
+        val inpaintTex = if (runBlurPipeline) lensBlurPipeline.inpaintedBgTextureId else fboColorTexId
+        val bokehTex = if (runBlurPipeline) lensBlurPipeline.bokehHalfTextureId else fboColorTexId
+
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboGuideTexId)
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uBlurGuideTex"), 1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, smoothTex)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uSmoothGuideTex"), 1)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inpaintTex)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uInpaintTex"), 2)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bokehTex)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uBokehHalfTex"), 3)
 
         SpatialPostShader.bindUniforms(
             program = programPass2,
             params = params,
             width = outWidth,
             height = outHeight,
+            halfWidth = if (runBlurPipeline) lensBlurPipeline.bokehHalfWidth else outWidth,
+            halfHeight = if (runBlurPipeline) lensBlurPipeline.bokehHalfHeight else outHeight,
             bypass = false,
-            hasBlurMask = blurMaskUploaded
+            hasBlurMask = blurMaskUploaded,
+            debugView = BlurDebugView.FINAL
         )
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glFinish()
@@ -368,6 +401,7 @@ class OffscreenGpuProcessor : AutoCloseable {
             if (programPass1 != 0) { GLES20.glDeleteProgram(programPass1); programPass1 = 0 }
             if (programPass2 != 0) { GLES20.glDeleteProgram(programPass2); programPass2 = 0 }
             if (programBlurGuide != 0) { GLES20.glDeleteProgram(programBlurGuide); programBlurGuide = 0 }
+            lensBlurPipeline.release()
             if (surface != EGL14.EGL_NO_SURFACE) { EGL14.eglDestroySurface(display, surface); surface = EGL14.EGL_NO_SURFACE }
             if (context != EGL14.EGL_NO_CONTEXT) { EGL14.eglDestroyContext(display, context); context = EGL14.EGL_NO_CONTEXT }
             EGL14.eglTerminate(display)

@@ -4,8 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -64,14 +66,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -81,6 +87,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.model.BlurDebugView
+import com.example.domain.model.BlurRefineBrushMode
 import com.example.domain.model.CropAspectRatio
 import com.example.domain.model.EditParams
 import com.example.domain.model.MaskToolType
@@ -103,6 +111,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarmHighlight
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
@@ -121,16 +130,30 @@ fun EditorScreen(
     var panY by remember { mutableFloatStateOf(0f) }
     var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
 
+    LaunchedEffect(uiState.blurZoomRightEdge) {
+        if (uiState.blurZoomRightEdge) {
+            zoomScale = 2.6f
+            panX = -0.78f
+            panY = -0.02f
+        } else {
+            zoomScale = 1f
+            panX = 0f
+            panY = 0f
+        }
+    }
+
     // Graceful sub-panel Back navigation
     val hasActiveSubMode = uiState.inCurveMode ||
         uiState.colorSubMode != ColorSubMode.MAIN ||
         uiState.inGeometryMode ||
+        uiState.blurRefineActive ||
         uiState.primaryTab != PrimaryNavTab.EDIT
     BackHandler(enabled = hasActiveSubMode) {
         when {
             uiState.inCurveMode -> viewModel.setInCurveMode(false)
             uiState.colorSubMode != ColorSubMode.MAIN -> viewModel.setColorSubMode(ColorSubMode.MAIN)
             uiState.inGeometryMode -> viewModel.setInGeometryMode(false)
+            uiState.blurRefineActive -> viewModel.toggleBlurRefineEdge()
             else -> viewModel.selectPrimaryTab(PrimaryNavTab.EDIT)
         }
     }
@@ -180,6 +203,10 @@ fun EditorScreen(
             MaskToolType.RADIAL_GRADIENT,
             MaskToolType.COLOR_RANGE
         )
+        val blurRefineNeedsCanvasTouch =
+            uiState.primaryTab == PrimaryNavTab.EDIT &&
+                uiState.editSubTab == EditSubTab.BLUR &&
+                uiState.blurRefineActive
 
         BoxWithConstraints(
             modifier = Modifier
@@ -194,7 +221,7 @@ fun EditorScreen(
                         .background(ObsidianBg)
                         .onSizeChanged { canvasSize = it }
                         .then(
-                            if (!inCropBoxMode && !uiState.eyedropperActive && !maskNeedsCanvasTouch) {
+                            if (!inCropBoxMode && !uiState.eyedropperActive && !maskNeedsCanvasTouch && !blurRefineNeedsCanvasTouch) {
                                 Modifier
                                     .pointerInput(Unit) {
                                         detectTransformGestures { _, pan, zoom, _ ->
@@ -258,6 +285,11 @@ fun EditorScreen(
                         packedMasks = uiState.packedMasks,
                         blurMatteBitmap = uiState.blurMatteBitmap,
                         editParams = params,
+                        blurDebugView = if (uiState.primaryTab == PrimaryNavTab.EDIT && uiState.editSubTab == EditSubTab.BLUR) {
+                            uiState.blurDebugView
+                        } else {
+                            BlurDebugView.FINAL
+                        },
                         inCropMode = inCropBoxMode,
                         compareBefore = uiState.compareBefore,
                         overlayMaskIndex = maskOverlayIdx,
@@ -273,7 +305,10 @@ fun EditorScreen(
                             canvasSize.width.toFloat(),
                             canvasSize.height.toFloat(),
                             params,
-                            isCropMode = false
+                            isCropMode = false,
+                            zoom = zoomScale,
+                            offsetX = panX,
+                            offsetY = panY
                         )
                         MaskCanvasOverlay(
                             component = uiState.selectedComponent,
@@ -288,6 +323,27 @@ fun EditorScreen(
                             onBrushMove = viewModel::appendBrushPoint,
                             onBrushEnd = viewModel::endBrushStroke,
                             onPickColorAt = viewModel::pickColorRangeAt,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    if (blurRefineNeedsCanvasTouch) {
+                        val quad = renderer.computeDisplayedQuadNorm(
+                            canvasSize.width.toFloat(),
+                            canvasSize.height.toFloat(),
+                            params,
+                            isCropMode = false,
+                            zoom = zoomScale,
+                            offsetX = panX,
+                            offsetY = panY
+                        )
+                        BlurRefineCanvasOverlay(
+                            quadBounds = quad,
+                            brushSize = uiState.blurRefineBrushSize,
+                            brushMode = uiState.blurRefineBrushMode,
+                            onBrushStart = viewModel::startBlurRefineStroke,
+                            onBrushMove = viewModel::appendBlurRefinePoint,
+                            onBrushEnd = viewModel::endBlurRefineStroke,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -756,10 +812,24 @@ private fun ToolPanelContent(
                 EditSubTab.BLUR -> {
                     BlurPanel(
                         blur = params.blur,
+                        debugView = uiState.blurDebugView,
+                        zoomRightEdge = uiState.blurZoomRightEdge,
+                        refineActive = uiState.blurRefineActive,
+                        refineMode = uiState.blurRefineBrushMode,
+                        refineSize = uiState.blurRefineBrushSize,
+                        refineFeather = uiState.blurRefineBrushFeather,
+                        hasRefineStrokes = params.blur.refineStrokes.isNotEmpty(),
                         isGeneratingMatte = uiState.isGeneratingBlurMatte,
                         blurStatusNotice = uiState.blurStatusNotice,
                         onAmountChange = viewModel::onBlurAmountLive,
                         onShapeSelected = viewModel::selectBokehShape,
+                        onDebugViewSelected = viewModel::selectBlurDebugView,
+                        onToggleZoomRightEdge = viewModel::toggleBlurZoomRightEdge,
+                        onToggleRefineEdge = viewModel::toggleBlurRefineEdge,
+                        onRefineModeSelected = viewModel::setBlurRefineMode,
+                        onRefineSizeChange = viewModel::setBlurRefineSize,
+                        onRefineFeatherChange = viewModel::setBlurRefineFeather,
+                        onClearRefineStrokes = viewModel::clearBlurRefineStrokes,
                         onToggleFocusSubject = viewModel::toggleBlurFocusTarget,
                         onToggleOnlineAi = viewModel::toggleOnlineAiBlur,
                         onOpenWorkerSetup = viewModel::openWorkerSetupDialog,
@@ -1331,5 +1401,72 @@ private fun formatSignedInt(value: Float): String {
     return when {
         intVal > 0 -> "+$intVal"
         else -> intVal.toString()
+    }
+}
+
+@Composable
+private fun BlurRefineCanvasOverlay(
+    quadBounds: ExposureGLRenderer.QuadBounds,
+    brushSize: Float,
+    brushMode: BlurRefineBrushMode,
+    onBrushStart: (Float, Float) -> Unit,
+    onBrushMove: (Float, Float) -> Unit,
+    onBrushEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val latestQuad by rememberUpdatedState(quadBounds)
+    var pointerPos by remember { mutableStateOf<Offset?>(null) }
+
+    Canvas(
+        modifier = modifier
+            .testTag("blur_refine_canvas_overlay")
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { pos ->
+                        pointerPos = pos
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val q = latestQuad
+                        val nx = ((pos.x / w) - q.left) / max(0.01f, q.right - q.left)
+                        val ny = ((pos.y / h) - q.top) / max(0.01f, q.bottom - q.top)
+                        onBrushStart(nx, ny)
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val pos = change.position
+                        pointerPos = pos
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val q = latestQuad
+                        val nx = ((pos.x / w) - q.left) / max(0.01f, q.right - q.left)
+                        val ny = ((pos.y / h) - q.top) / max(0.01f, q.bottom - q.top)
+                        onBrushMove(nx, ny)
+                    },
+                    onDragEnd = {
+                        pointerPos = null
+                        onBrushEnd()
+                    },
+                    onDragCancel = {
+                        pointerPos = null
+                        onBrushEnd()
+                    }
+                )
+            }
+    ) {
+        val pos = pointerPos ?: return@Canvas
+        val imgW = (quadBounds.right - quadBounds.left) * size.width
+        val imgH = (quadBounds.bottom - quadBounds.top) * size.height
+        val radiusPx = (brushSize * min(imgW, imgH)).coerceAtLeast(10f)
+        val ringColor = when (brushMode) {
+            BlurRefineBrushMode.ADD -> ApertureGold
+            BlurRefineBrushMode.ERASE -> Color.White
+            BlurRefineBrushMode.FEATHER -> CoolCyan
+        }
+        drawCircle(
+            color = ringColor,
+            radius = radiusPx,
+            center = pos,
+            style = Stroke(width = 2.dp.toPx())
+        )
     }
 }

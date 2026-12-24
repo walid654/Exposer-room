@@ -1,14 +1,15 @@
 package com.example.engine
 
 import android.opengl.GLES20
-import com.example.domain.model.BokehShape
+import com.example.domain.model.BlurDebugView
 import com.example.domain.model.EditParams
 
 /**
  * Pass 2 Fragment Shader:
- * Reads Pass 1 FBO (`uPass1Tex`, RGB = color-graded pixel, A = subject matte fallback)
- * and pixel-aligned Blur Guide FBO (`uBlurGuideTex`, R = Subject/Hair Matte, G = Depth Anything V2 Depth, B = hasDepth).
- * Executes spatial filters + Hair-Safe Depth-Aware Lens Blur Bokeh with zero foreground halo.
+ * Executes spatial filters (NR, CNR, Texture, Clarity, Sharpening) on the full-res Pass 1 FBO,
+ * smoothly upsamples the mipmapped 160-tap linear-light Bokeh Gather layer via quadratic B-spline
+ * filtering, and composites sharp subject/hair/beard over the inpainted blurred background
+ * with zero halo. Also supports isolated debug views for Inpainted BG and Blurred Layer.
  */
 object SpatialPostShader {
 
@@ -16,10 +17,13 @@ object SpatialPostShader {
         precision highp float;
 
         uniform sampler2D uPass1Tex;
-        uniform sampler2D uBlurGuideTex;
+        uniform sampler2D uSmoothGuideTex;
+        uniform sampler2D uInpaintTex;
+        uniform sampler2D uBokehHalfTex;
         varying vec2 vTexCoord;
 
         uniform vec2 uTexelSize;       // (1.0/w, 1.0/h)
+        uniform vec2 uHalfTexelSize;   // (1.0/halfW, 1.0/halfH)
         uniform float uBypass;         // 1.0 = bypass spatial effects (compareBefore / crop)
 
         // Spatial Effects: texture (-1..1), clarity (-1..1), sharpAmount (0..1.5), sharpRadius (0.5..3)
@@ -27,115 +31,40 @@ object SpatialPostShader {
         // sharpDetail (0..1), sharpMasking (0..1), nrAmount (0..1), cnrAmount (0..1)
         uniform vec4 uSpatialB;
 
-        // Lens Blur: amount (0..1), bokehShape (0..5), focusSubject (1/0), hasBlurMask (1/0)
+        // Lens Blur: amount (0..1), debugView (0=FINAL, 1=ALPHA_MATTE, 2=DEPTH_MAP, 3=INPAINTED_BG, 4=BLURRED_LAYER), focusSubject (1/0), hasBlurMask (1/0)
         uniform vec4 uBlurParams;
-        // Depth metadata: focalDepth (0..1), hasDepthMap (1/0), unused, unused
+        // Depth metadata: focalDepth (0..1), hasDepthMap (1/0), flipYForTop (1/0), unused
         uniform vec4 uBlurDepth;
 
         float lumaOf(vec3 c) {
             return dot(c, vec3(0.2126, 0.7152, 0.0722));
         }
 
-        float computeCoC(vec4 guide, float fallbackAlpha, vec2 uv) {
-            if (uBlurParams.w < 0.5) {
-                vec2 d = (uv - 0.5) * vec2(1.0, 1.15);
-                return smoothstep(0.18, 0.65, length(d));
-            }
-            float matte = guide.r;
-            float depth = guide.g;
-            bool hasDepth = (guide.b > 0.5) && (uBlurDepth.y > 0.5);
-
-            if (uBlurParams.z > 0.5) {
-                // Subject Focus: keep interior & wispy hair crisp, blur background scaled by depth distance
-                float softSubj = smoothstep(0.05, 0.90, matte);
-                float depthGrad = hasDepth
-                    ? smoothstep(0.03, 0.48, max(0.0, uBlurDepth.x - depth))
-                    : 1.0;
-                // Keep foreground plane coherent while ensuring background immediately behind hair softly blurs
-                float planeFactor = hasDepth ? mix(0.22, 1.0, depthGrad) : 1.0;
-                return (1.0 - softSubj) * planeFactor;
-            } else {
-                // Background Focus: keep background sharp, blur foreground subject/objects scaled by near depth
-                float softSubj = smoothstep(0.08, 0.88, matte);
-                float nearGrad = hasDepth
-                    ? smoothstep(0.03, 0.42, max(0.0, depth - 0.35))
-                    : 1.0;
-                return softSubj * mix(0.40, 1.0, nearGrad);
-            }
+        vec3 srgbToLinear(vec3 c) {
+            vec3 clamped = max(c, vec3(0.0));
+            vec3 low = clamped / 12.92;
+            vec3 high = pow((clamped + 0.055) / 1.055, vec3(2.4));
+            return mix(low, high, step(vec3(0.04045), clamped));
         }
 
-        vec3 applyLensBlur(vec4 centerSample, vec4 centerGuide, vec2 uv) {
-            float amt = uBlurParams.x;
-            if (amt < 0.005) return centerSample.rgb;
+        vec3 linearToSrgb(vec3 c) {
+            vec3 clamped = max(c, vec3(0.0));
+            vec3 low = clamped * 12.92;
+            vec3 high = 1.055 * pow(clamped, vec3(1.0 / 2.4)) - 0.055;
+            return clamp(mix(low, high, step(vec3(0.0031308), clamped)), 0.0, 1.0);
+        }
 
-            float centerCoC = computeCoC(centerGuide, centerSample.a, uv);
-            if (centerCoC < 0.015) return centerSample.rgb;
+        // Smooth 4-tap quadratic B-spline / tent upsample from half-res bokeh FBO in linear light
+        vec4 sampleBokehSmooth(vec2 uv) {
+            vec2 halfPx = uHalfTexelSize * 0.5;
+            vec4 s0 = texture2D(uBokehHalfTex, clamp(uv + vec2(-0.5, -0.5) * uHalfTexelSize, halfPx, 1.0 - halfPx));
+            vec4 s1 = texture2D(uBokehHalfTex, clamp(uv + vec2( 0.5, -0.5) * uHalfTexelSize, halfPx, 1.0 - halfPx));
+            vec4 s2 = texture2D(uBokehHalfTex, clamp(uv + vec2(-0.5,  0.5) * uHalfTexelSize, halfPx, 1.0 - halfPx));
+            vec4 s3 = texture2D(uBokehHalfTex, clamp(uv + vec2( 0.5,  0.5) * uHalfTexelSize, halfPx, 1.0 - halfPx));
 
-            float centerMatte = centerGuide.r;
-            float shape = uBlurParams.y;
-            float minDim = min(1.0 / max(uTexelSize.x, 0.0001), 1.0 / max(uTexelSize.y, 0.0001));
-            float maxRadPx = amt * max(16.0, minDim * 0.042);
-            float radPx = maxRadPx * centerCoC;
-
-            vec2 aspectStretch = vec2(1.0, 1.0);
-            if (shape > 3.5 && shape < 4.5) {
-                aspectStretch = vec2(0.72, 1.28);
-            } else if (shape > 4.5) {
-                vec2 fromCenter = uv - 0.5;
-                float edgeFactor = clamp(length(fromCenter) * 1.4, 0.0, 1.0);
-                aspectStretch = mix(vec2(1.0, 1.0), vec2(0.68, 1.18), edgeFactor);
-            }
-
-            vec3 acc = vec3(0.0);
-            float totalW = 0.0;
-
-            // 16 optical golden-angle bokeh taps across 2 rings for creamy bokeh without halo
-            for (int i = 0; i < 16; i++) {
-                float fi = float(i);
-                float angle = fi * 2.3999632;
-                float ringFrac = (fi < 6.0) ? 0.42 : ((fi < 11.0) ? 0.72 : 1.0);
-
-                float bladeMod = 1.0;
-                if (shape > 1.5 && shape < 2.5) {
-                    float sector = mod(angle, 1.256637) - 0.628318;
-                    bladeMod = 0.86 + 0.14 / max(0.75, cos(sector));
-                }
-
-                float radialWeight = 1.0;
-                if (shape > 0.5 && shape < 1.5) {
-                    radialWeight = (fi < 8.0) ? 0.70 : 1.48;
-                } else if (shape > 2.5 && shape < 3.5) {
-                    radialWeight = (fi < 8.0) ? 0.35 : 1.65;
-                }
-
-                vec2 offset = vec2(cos(angle), sin(angle)) * aspectStretch * bladeMod * (ringFrac * radPx) * uTexelSize;
-                vec2 suv = clamp(uv + offset, 0.0, 1.0);
-                vec4 tap = texture2D(uPass1Tex, suv);
-                vec4 tapGuide = texture2D(uBlurGuideTex, suv);
-                float sCoC = computeCoC(tapGuide, tap.a, suv);
-
-                // Anti-halo rejection:
-                // When in Subject Focus, strictly exclude taps that land on higher-matte subject pixels
-                // so foreground skin/clothing/hair NEVER bleeds outward onto adjacent background.
-                float fgBleedReject = (uBlurParams.z > 0.5 && uBlurParams.w > 0.5)
-                    ? (1.0 - smoothstep(centerMatte + 0.03, centerMatte + 0.15, tapGuide.r))
-                    : 1.0;
-                float cocReject = smoothstep(0.08, 0.48, sCoC);
-
-                float tapW = radialWeight * fgBleedReject * cocReject;
-                if (tapW > 0.001) {
-                    float tapLuma = lumaOf(tap.rgb);
-                    float specBoost = (shape > 0.5 && shape < 1.5)
-                        ? (1.0 + smoothstep(0.70, 0.98, tapLuma) * 1.15)
-                        : (1.0 + smoothstep(0.80, 1.0, tapLuma) * 0.48);
-                    tapW *= specBoost;
-                    acc += tap.rgb * tapW;
-                    totalW += tapW;
-                }
-            }
-
-            vec3 bokeh = (totalW > 0.01) ? (acc / totalW) : centerSample.rgb;
-            return mix(centerSample.rgb, bokeh, centerCoC);
+            vec3 lin = 0.25 * (s0.rgb * s0.rgb + s1.rgb * s1.rgb + s2.rgb * s2.rgb + s3.rgb * s3.rgb);
+            float smallBlend = 0.25 * (s0.a + s1.a + s2.a + s3.a);
+            return vec4(lin, smallBlend);
         }
 
         void main() {
@@ -209,11 +138,91 @@ object SpatialPostShader {
                 }
             }
 
-            if (uBlurParams.x > 0.005) {
-                vec4 guide = (uBlurParams.w > 0.5)
-                    ? texture2D(uBlurGuideTex, vTexCoord)
-                    : vec4(center.a, center.a, 0.0, 1.0);
-                col = applyLensBlur(vec4(col, center.a), guide, vTexCoord);
+            float debugMode = uBlurParams.y;
+            if (uBlurParams.x > 0.005 || debugMode > 0.5) {
+                vec4 guide = texture2D(uSmoothGuideTex, vTexCoord);
+                vec3 inpaintEnc = texture2D(uInpaintTex, vTexCoord).rgb;
+                vec3 inpaintLin = inpaintEnc * inpaintEnc;
+
+                if (debugMode > 0.5 && debugMode < 1.5) {
+                    // Debug View 1: Full-resolution refined Alpha Matte
+                    col = vec3(guide.r);
+                } else if (debugMode > 1.5 && debugMode < 2.5) {
+                    // Debug View 2: Smoothed Depth Map (whole body locked at focal depth)
+                    col = vec3(guide.g);
+                } else if (debugMode > 2.5 && debugMode < 3.5) {
+                    // Debug View 3: Push-Pull Inpainted Background (dilated mask fill)
+                    col = linearToSrgb(inpaintLin);
+                } else if (debugMode > 3.5) {
+                    // Debug View 4: Blurred Layer alone (without foreground compositing)
+                    vec4 bokehData = sampleBokehSmooth(vTexCoord);
+                    vec3 blurredLin = mix(inpaintLin, bokehData.rgb, bokehData.a);
+                    col = linearToSrgb(blurredLin);
+                } else if (uBlurParams.x > 0.005) {
+                    // Blurred background first (linear light)
+                    vec4 bokehData = sampleBokehSmooth(vTexCoord);
+                    vec3 blurredLin = mix(inpaintLin, bokehData.rgb, bokehData.a);
+
+                    if (uBlurParams.z > 0.5) {
+                        if (uBlurParams.w > 0.5) {
+                            float fgAlpha = clamp(guide.r, 0.0, 1.0);
+                            vec3 fgLin = srgbToLinear(col);
+
+                            // Remove background color fringes along soft matte edges (hair, beard, shoulder, arm)
+                            // without bleeding foreground colors outward onto background pixels
+                            if (fgAlpha > 0.24 && fgAlpha < 0.99) {
+                                float minDim = min(1.0 / max(uTexelSize.x, 1e-5), 1.0 / max(uTexelSize.y, 1e-5));
+                                float stepPx = clamp(minDim * 0.0015, 1.0, 2.2);
+                                vec2 halfPx = uTexelSize * 0.5;
+                                vec3 pureFgSum = vec3(0.0);
+                                float pureFgW = 0.0;
+                                float minNeighborM = fgAlpha;
+                                for (int dy = -1; dy <= 1; dy++) {
+                                    for (int dx = -1; dx <= 1; dx++) {
+                                        if (dx == 0 && dy == 0) continue;
+                                        vec2 suv = clamp(vTexCoord + vec2(float(dx), float(dy)) * stepPx * uTexelSize, halfPx, 1.0 - halfPx);
+                                        float tapM = texture2D(uSmoothGuideTex, suv).r;
+                                        minNeighborM = min(minNeighborM, tapM);
+                                        float wFg = smoothstep(max(fgAlpha * 0.90, 0.58), 0.96, tapM);
+                                        if (wFg > 0.001) {
+                                            pureFgSum += srgbToLinear(texture2D(uPass1Tex, suv).rgb) * wFg;
+                                            pureFgW += wFg;
+                                        }
+                                    }
+                                }
+                                if (pureFgW > 0.01 && (fgAlpha < 0.96 || minNeighborM < 0.78)) {
+                                    vec3 pureFgLin = pureFgSum / pureFgW;
+                                    vec3 bgEst = mix(blurredLin, inpaintLin, 0.45);
+                                    vec3 unmixedFg = clamp((fgLin - (1.0 - fgAlpha) * bgEst) / max(fgAlpha, 0.35), 0.0, 1.0);
+                                    float neighborBlend = smoothstep(0.28, 0.62, fgAlpha) * 0.32;
+                                    vec3 targetFg = mix(unmixedFg, pureFgLin, neighborBlend);
+                                    float notPureBg = 1.0 - exp(-dot(fgLin - bgEst, fgLin - bgEst) / (2.0 * 0.04 * 0.04));
+                                    float spillGate = mix(notPureBg, 1.0, smoothstep(0.28, 0.55, fgAlpha));
+                                    float edgeWindow = smoothstep(0.24, 0.46, fgAlpha) * (1.0 - smoothstep(0.82, 0.995, fgAlpha));
+                                    float spillFactor = edgeWindow * spillGate * smoothstep(0.01, 0.25, pureFgW);
+                                    fgLin = mix(fgLin, targetFg, spillFactor * 0.85);
+                                }
+                            }
+
+                            // Composite in linear light: blurred background first, then sharp subject with premultiplied alpha
+                            vec3 fgPremulLin = fgLin * fgAlpha;
+                            vec3 outLin = blurredLin * (1.0 - fgAlpha) + fgPremulLin;
+                            col = linearToSrgb(outLin);
+                        } else {
+                            vec2 d = (vTexCoord - 0.5) * vec2(1.0, 1.15);
+                            float radialCoC = smoothstep(0.18, 0.65, length(d));
+                            vec3 fgLin = srgbToLinear(col);
+                            col = linearToSrgb(mix(fgLin, blurredLin, radialCoC));
+                        }
+                    } else {
+                        bool hasDepth = (guide.a > 0.5) && (uBlurDepth.y > 0.5);
+                        float softSubj = smoothstep(0.05, 0.85, guide.r);
+                        float nearGrad = hasDepth ? smoothstep(0.03, 0.42, max(0.0, guide.g - 0.35)) : 1.0;
+                        float fgCoC = softSubj * mix(0.40, 1.0, nearGrad);
+                        vec3 fgLin = srgbToLinear(col);
+                        col = linearToSrgb(mix(fgLin, blurredLin, fgCoC));
+                    }
+                }
             }
 
             gl_FragColor = vec4(col, 1.0);
@@ -225,13 +234,21 @@ object SpatialPostShader {
         params: EditParams,
         width: Int,
         height: Int,
+        halfWidth: Int,
+        halfHeight: Int,
         bypass: Boolean,
-        hasBlurMask: Boolean
+        hasBlurMask: Boolean,
+        debugView: BlurDebugView = BlurDebugView.FINAL
     ) {
         GLES20.glUniform2f(
             GLES20.glGetUniformLocation(program, "uTexelSize"),
             1f / width.coerceAtLeast(1),
             1f / height.coerceAtLeast(1)
+        )
+        GLES20.glUniform2f(
+            GLES20.glGetUniformLocation(program, "uHalfTexelSize"),
+            1f / halfWidth.coerceAtLeast(1),
+            1f / halfHeight.coerceAtLeast(1)
         )
         GLES20.glUniform1f(
             GLES20.glGetUniformLocation(program, "uBypass"),
@@ -251,18 +268,17 @@ object SpatialPostShader {
             params.detail.noiseReduction / 100f,
             params.detail.colorNoiseReduction / 100f
         )
-        val shapeFloat = when (params.blur.bokehShape) {
-            BokehShape.CIRCLE -> 0f
-            BokehShape.BUBBLE -> 1f
-            BokehShape.FIVE_BLADE -> 2f
-            BokehShape.RING -> 3f
-            BokehShape.OVAL -> 4f
-            BokehShape.CAT_EYE -> 5f
+        val debugFloat = when (debugView) {
+            BlurDebugView.FINAL -> 0f
+            BlurDebugView.ALPHA_MATTE -> 1f
+            BlurDebugView.DEPTH_MAP -> 2f
+            BlurDebugView.INPAINTED_BG -> 3f
+            BlurDebugView.BLURRED_LAYER -> 4f
         }
         GLES20.glUniform4f(
             GLES20.glGetUniformLocation(program, "uBlurParams"),
             params.blur.amount / 100f,
-            shapeFloat,
+            debugFloat,
             if (params.blur.focusSubject) 1f else 0f,
             if (hasBlurMask) 1f else 0f
         )

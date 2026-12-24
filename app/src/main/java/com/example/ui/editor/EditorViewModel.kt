@@ -9,7 +9,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.PreferencesRepository
 import com.example.data.repository.PhotoRepository
+import com.example.domain.model.BlurDebugView
 import com.example.domain.model.BlurParams
+import com.example.domain.model.BlurRefineBrushMode
+import com.example.domain.model.BlurRefineStroke
 import com.example.domain.model.BokehShape
 import com.example.domain.model.BrushPoint
 import com.example.domain.model.BrushStroke
@@ -30,6 +33,7 @@ import com.example.engine.ExportEngine
 import com.example.engine.HistogramCalculator
 import com.example.engine.HistogramData
 import com.example.engine.masking.BlurFallbackReason
+import com.example.engine.masking.BlurMatteRefiner
 import com.example.engine.masking.MaskRasterizer
 import com.example.engine.masking.SubjectSegmentationEngine
 import kotlinx.coroutines.Dispatchers
@@ -116,9 +120,16 @@ data class EditorUiState(
     val exportStatus: ExportStatus = ExportStatus.Idle,
 
     // Hair-safe Lens Blur matte & depth state
+    val baseBlurMatteBitmap: Bitmap? = null,
     val blurMatteBitmap: Bitmap? = null,
     val isGeneratingBlurMatte: Boolean = false,
     val blurStatusNotice: BlurStatusNotice? = null,
+    val blurDebugView: BlurDebugView = BlurDebugView.FINAL,
+    val blurZoomRightEdge: Boolean = false,
+    val blurRefineActive: Boolean = false,
+    val blurRefineBrushMode: BlurRefineBrushMode = BlurRefineBrushMode.ADD,
+    val blurRefineBrushSize: Float = 0.06f,
+    val blurRefineBrushFeather: Float = 0.50f,
     val showOnlineBlurConsentDialog: Boolean = false,
     val showWorkerSetupDialog: Boolean = false,
 
@@ -194,10 +205,14 @@ class EditorViewModel(
     private val redoStack = ArrayDeque<EditParams>()
     private var dragStartSnapshot: EditParams? = null
     private var activeBrushPoints = mutableListOf<BrushPoint>()
+    private var activeBlurRefinePoints = mutableListOf<BrushPoint>()
+    private var strokeStartRefineBitmap: Bitmap? = null
+    private var workingRefineBitmap: Bitmap? = null
 
     private var persistJob: Job? = null
     private var histogramJob: Job? = null
     private var maskRasterJob: Job? = null
+    private var blurRefineSyncJob: Job? = null
 
     init {
         loadPhoto()
@@ -219,6 +234,17 @@ class EditorViewModel(
                     if (File(path).exists()) BitmapFactory.decodeFile(path) else null
                 }
             }
+            val refinedBlurMatte = withContext(Dispatchers.Default) {
+                if (savedBlurMatte != null && asset.editParams.blur.refineStrokes.isNotEmpty()) {
+                    BlurMatteRefiner.applyRefineStrokes(
+                        baseGuide = savedBlurMatte,
+                        strokes = asset.editParams.blur.refineStrokes,
+                        focalDepth = asset.editParams.blur.focalDepth
+                    )
+                } else {
+                    savedBlurMatte
+                }
+            }
             val sample = withContext(Dispatchers.Default) {
                 proxy?.let {
                     val scale = 160f / max(1, max(it.width, it.height))
@@ -234,7 +260,8 @@ class EditorViewModel(
                 isLoading = false,
                 asset = asset,
                 proxyBitmap = proxy,
-                blurMatteBitmap = savedBlurMatte,
+                baseBlurMatteBitmap = savedBlurMatte,
+                blurMatteBitmap = refinedBlurMatte,
                 editParams = asset.editParams,
                 selectedMaskId = firstMask?.id,
                 selectedComponentId = firstMask?.components?.lastOrNull()?.id
@@ -247,12 +274,16 @@ class EditorViewModel(
     fun selectPrimaryTab(tab: PrimaryNavTab) {
         val current = _uiState.value
         val openSheet = tab == PrimaryNavTab.MASKING && current.editParams.masks.isEmpty()
+        val stayInBlur = tab == PrimaryNavTab.EDIT && current.editSubTab == EditSubTab.BLUR
         _uiState.value = current.copy(
             primaryTab = tab,
             eyedropperActive = false,
             inCurveMode = false,
             colorSubMode = ColorSubMode.MAIN,
             inGeometryMode = false,
+            blurDebugView = if (stayInBlur) current.blurDebugView else BlurDebugView.FINAL,
+            blurZoomRightEdge = if (stayInBlur) current.blurZoomRightEdge else false,
+            blurRefineActive = if (stayInBlur) current.blurRefineActive else false,
             showCreateMaskSheet = openSheet,
             isCreatingMaskComponentForExisting = false,
             pendingCombineOp = MaskCombineOp.ADD
@@ -264,14 +295,18 @@ class EditorViewModel(
             runAutoEnhance()
             return
         }
+        val stayInBlur = subTab == EditSubTab.BLUR
         _uiState.value = _uiState.value.copy(
             primaryTab = PrimaryNavTab.EDIT,
             editSubTab = subTab,
             eyedropperActive = false,
             inCurveMode = false,
-            colorSubMode = ColorSubMode.MAIN
+            colorSubMode = ColorSubMode.MAIN,
+            blurDebugView = if (stayInBlur) _uiState.value.blurDebugView else BlurDebugView.FINAL,
+            blurZoomRightEdge = if (stayInBlur) _uiState.value.blurZoomRightEdge else false,
+            blurRefineActive = if (stayInBlur) _uiState.value.blurRefineActive else false
         )
-        if (subTab == EditSubTab.BLUR) {
+        if (stayInBlur) {
             ensurePortraitBlurMatte()
         }
     }
@@ -320,13 +355,21 @@ class EditorViewModel(
             if (!forceRegenerate && savedPath != null && File(savedPath).exists()) {
                 val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(savedPath) }
                 if (bmp != null) {
+                    val refined = withContext(Dispatchers.Default) {
+                        BlurMatteRefiner.applyRefineStrokes(
+                            baseGuide = bmp,
+                            strokes = state.editParams.blur.refineStrokes,
+                            focalDepth = state.editParams.blur.focalDepth
+                        )
+                    }
                     val notice = when {
                         state.editParams.blur.matteSource == "cloudflare" -> BlurStatusNotice.ONLINE_CLOUDFLARE_WITH_DEPTH
                         state.editParams.blur.hasDepthMap -> BlurStatusNotice.ON_DEVICE_WITH_DEPTH
                         else -> null
                     }
                     _uiState.value = _uiState.value.copy(
-                        blurMatteBitmap = bmp,
+                        baseBlurMatteBitmap = bmp,
+                        blurMatteBitmap = refined,
                         blurStatusNotice = notice
                     )
                     return@launch
@@ -372,6 +415,15 @@ class EditorViewModel(
         )
         val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(result.maskFilePath) }
         val prevBlur = _uiState.value.editParams.blur
+        val refined = if (bmp != null) {
+            withContext(Dispatchers.Default) {
+                BlurMatteRefiner.applyRefineStrokes(
+                    baseGuide = bmp,
+                    strokes = prevBlur.refineStrokes,
+                    focalDepth = result.focalDepth
+                )
+            }
+        } else null
         val updated = _uiState.value.editParams.copy(
             blur = prevBlur.copy(
                 cachedSubjectMaskPath = result.maskFilePath,
@@ -394,7 +446,8 @@ class EditorViewModel(
 
         _uiState.value = _uiState.value.copy(
             isGeneratingBlurMatte = false,
-            blurMatteBitmap = bmp,
+            baseBlurMatteBitmap = bmp,
+            blurMatteBitmap = refined,
             editParams = updated,
             blurStatusNotice = notice
         )
@@ -515,12 +568,146 @@ class EditorViewModel(
         commitImmediateChange { it.copy(blur = it.blur.copy(bokehShape = shape)) }
     }
 
+    fun selectBlurDebugView(debugView: BlurDebugView) {
+        ensurePortraitBlurMatte()
+        _uiState.value = _uiState.value.copy(blurDebugView = debugView)
+    }
+
+    fun toggleBlurZoomRightEdge() {
+        _uiState.value = _uiState.value.copy(blurZoomRightEdge = !_uiState.value.blurZoomRightEdge)
+    }
+
+    fun toggleBlurRefineEdge() {
+        ensurePortraitBlurMatte()
+        _uiState.value = _uiState.value.copy(blurRefineActive = !_uiState.value.blurRefineActive)
+    }
+
+    fun setBlurRefineMode(mode: BlurRefineBrushMode) {
+        _uiState.value = _uiState.value.copy(blurRefineBrushMode = mode)
+    }
+
+    fun setBlurRefineSize(size: Float) {
+        _uiState.value = _uiState.value.copy(blurRefineBrushSize = size.coerceIn(0.015f, 0.18f))
+    }
+
+    fun setBlurRefineFeather(feather: Float) {
+        _uiState.value = _uiState.value.copy(blurRefineBrushFeather = feather.coerceIn(0.05f, 1f))
+    }
+
+    fun clearBlurRefineStrokes() {
+        commitImmediateChange {
+            it.copy(blur = it.blur.copy(refineStrokes = emptyList()))
+        }
+    }
+
+    fun startBlurRefineStroke(viewportNormX: Float, viewportNormY: Float) {
+        val state = _uiState.value
+        val curBmp = state.blurMatteBitmap ?: return
+        if (dragStartSnapshot == null) {
+            dragStartSnapshot = state.editParams
+        }
+        val (ox, oy) = viewportToOrientedImageNorm(viewportNormX, viewportNormY)
+        val pt = BrushPoint(ox, oy)
+        activeBlurRefinePoints = mutableListOf(pt)
+
+        val startSnap = curBmp.copy(Bitmap.Config.ARGB_8888, false)
+        strokeStartRefineBitmap = startSnap
+        workingRefineBitmap = curBmp.copy(Bitmap.Config.ARGB_8888, true)
+        val work = workingRefineBitmap ?: return
+        if (state.blurRefineBrushMode == BlurRefineBrushMode.FEATHER) {
+            BlurMatteRefiner.applyStrokeFromStartInPlace(
+                startSnapshot = startSnap,
+                destBitmap = work,
+                points = activeBlurRefinePoints,
+                mode = state.blurRefineBrushMode,
+                size = state.blurRefineBrushSize,
+                feather = state.blurRefineBrushFeather,
+                focalDepth = state.editParams.blur.focalDepth
+            )
+        } else {
+            BlurMatteRefiner.applyStrokeSegmentInPlace(
+                bitmap = work,
+                prevPoint = null,
+                newPoint = pt,
+                mode = state.blurRefineBrushMode,
+                size = state.blurRefineBrushSize,
+                feather = state.blurRefineBrushFeather,
+                focalDepth = state.editParams.blur.focalDepth
+            )
+        }
+        _uiState.value = _uiState.value.copy(blurMatteBitmap = work.copy(Bitmap.Config.ARGB_8888, false))
+    }
+
+    fun appendBlurRefinePoint(viewportNormX: Float, viewportNormY: Float) {
+        val state = _uiState.value
+        val work = workingRefineBitmap ?: return
+        if (activeBlurRefinePoints.isEmpty()) return
+        val prev = activeBlurRefinePoints.last()
+        val (ox, oy) = viewportToOrientedImageNorm(viewportNormX, viewportNormY)
+        val pt = BrushPoint(ox, oy)
+        activeBlurRefinePoints.add(pt)
+
+        if (state.blurRefineBrushMode == BlurRefineBrushMode.FEATHER) {
+            val startSnap = strokeStartRefineBitmap ?: return
+            BlurMatteRefiner.applyStrokeFromStartInPlace(
+                startSnapshot = startSnap,
+                destBitmap = work,
+                points = activeBlurRefinePoints,
+                mode = state.blurRefineBrushMode,
+                size = state.blurRefineBrushSize,
+                feather = state.blurRefineBrushFeather,
+                focalDepth = state.editParams.blur.focalDepth
+            )
+        } else {
+            BlurMatteRefiner.applyStrokeSegmentInPlace(
+                bitmap = work,
+                prevPoint = prev,
+                newPoint = pt,
+                mode = state.blurRefineBrushMode,
+                size = state.blurRefineBrushSize,
+                feather = state.blurRefineBrushFeather,
+                focalDepth = state.editParams.blur.focalDepth
+            )
+        }
+        _uiState.value = _uiState.value.copy(blurMatteBitmap = work.copy(Bitmap.Config.ARGB_8888, false))
+    }
+
+    fun endBlurRefineStroke() {
+        val state = _uiState.value
+        val points = activeBlurRefinePoints.toList()
+        activeBlurRefinePoints.clear()
+        strokeStartRefineBitmap = null
+        workingRefineBitmap = null
+        if (points.isEmpty()) {
+            dragStartSnapshot = null
+            return
+        }
+        val stroke = BlurRefineStroke(
+            points = points,
+            mode = state.blurRefineBrushMode,
+            size = state.blurRefineBrushSize,
+            feather = state.blurRefineBrushFeather
+        )
+        val next = state.editParams.copy(
+            blur = state.editParams.blur.copy(
+                refineStrokes = state.editParams.blur.refineStrokes + stroke
+            )
+        )
+        applyParams(next, masksChanged = false, syncBlurRefine = false)
+        onSliderChangeFinished()
+    }
+
     fun toggleBlurFocusTarget() {
         ensurePortraitBlurMatte()
         commitImmediateChange { it.copy(blur = it.blur.copy(focusSubject = !it.blur.focusSubject)) }
     }
 
     fun resetBlur() {
+        _uiState.value = _uiState.value.copy(
+            blurDebugView = BlurDebugView.FINAL,
+            blurZoomRightEdge = false,
+            blurRefineActive = false
+        )
         commitImmediateChange {
             it.copy(
                 blur = BlurParams(
@@ -1164,13 +1351,38 @@ class EditorViewModel(
         syncUndoRedoFlags()
     }
 
-    private fun applyParams(params: EditParams, masksChanged: Boolean = false) {
+    private fun applyParams(
+        params: EditParams,
+        masksChanged: Boolean = false,
+        syncBlurRefine: Boolean = true
+    ) {
+        val prevStrokes = _uiState.value.editParams.blur.refineStrokes
         _uiState.value = _uiState.value.copy(editParams = params)
         syncUndoRedoFlags()
         schedulePersist(params)
         recomputeHistogram(params)
         if (masksChanged) {
             recomputePackedMasks(params, immediate = false)
+        }
+        if (syncBlurRefine && params.blur.refineStrokes != prevStrokes) {
+            syncBlurRefineBitmap(params)
+        }
+    }
+
+    private fun syncBlurRefineBitmap(params: EditParams) {
+        val base = _uiState.value.baseBlurMatteBitmap ?: return
+        blurRefineSyncJob?.cancel()
+        if (params.blur.refineStrokes.isEmpty()) {
+            _uiState.value = _uiState.value.copy(blurMatteBitmap = base)
+            return
+        }
+        blurRefineSyncJob = viewModelScope.launch(Dispatchers.Default) {
+            val refined = BlurMatteRefiner.applyRefineStrokes(
+                baseGuide = base,
+                strokes = params.blur.refineStrokes,
+                focalDepth = params.blur.focalDepth
+            )
+            _uiState.value = _uiState.value.copy(blurMatteBitmap = refined)
         }
     }
 

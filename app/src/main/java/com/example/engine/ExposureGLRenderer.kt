@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
+import com.example.domain.model.BlurDebugView
 import com.example.domain.model.EditParams
 import com.example.domain.model.ToneCurveParams
 import com.example.engine.masking.MaskRasterizer
@@ -13,6 +14,7 @@ import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 class ExposureGLRenderer : GLSurfaceView.Renderer {
 
@@ -42,6 +44,8 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
     @Volatile
     var editParams: EditParams = EditParams()
     @Volatile
+    var blurDebugView: BlurDebugView = BlurDebugView.FINAL
+    @Volatile
     var inCropMode: Boolean = false
     @Volatile
     var compareBefore: Boolean = false
@@ -62,6 +66,7 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
     private var programPass1 = 0
     private var programPass2 = 0
     private var programBlurGuide = 0
+    private var lensBlurPipeline = LensBlurPipeline()
 
     private var textureId = 0
     private var maskTex0Id = 0
@@ -141,6 +146,7 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
         programPass1 = ExposureShader.buildProgram(ExposureShader.VERTEX_SHADER, ExposureShader.FRAGMENT_SHADER)
         programPass2 = ExposureShader.buildProgram(ExposureShader.VERTEX_SHADER, SpatialPostShader.FRAGMENT_SHADER)
         programBlurGuide = ExposureShader.buildProgram(ExposureShader.VERTEX_SHADER, BlurGuideShader.FRAGMENT_SHADER)
+        lensBlurPipeline = LensBlurPipeline()
 
         val texIds = IntArray(7)
         GLES20.glGenTextures(7, texIds, 0)
@@ -177,7 +183,6 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
         surfaceWidth = max(1, width)
         surfaceHeight = max(1, height)
         GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
-        ensureFboSize(surfaceWidth, surfaceHeight)
     }
 
     private fun ensureFboSize(w: Int, h: Int) {
@@ -260,7 +265,6 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
             return
         }
 
-        ensureFboSize(surfaceWidth, surfaceHeight)
         val params = editParams
         val normRot = ((params.rotationDegrees90 % 360) + 360) % 360
         val rotatedW = if (normRot == 90 || normRot == 270) imageHeight.toFloat() else imageWidth.toFloat()
@@ -274,6 +278,19 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
         } else {
             (rotatedW * cropW) / max(1f, rotatedH * cropH)
         }
+
+        // Photo-aspect FBO size (no letterbox inside FBOs -> matches Export UV domain 1:1)
+        val maxFboEdge = max(surfaceWidth, surfaceHeight).coerceIn(256, 1440)
+        val photoFboW: Int
+        val photoFboH: Int
+        if (effectiveAspect >= 1f) {
+            photoFboW = maxFboEdge
+            photoFboH = max(1, (maxFboEdge / effectiveAspect).roundToInt())
+        } else {
+            photoFboH = maxFboEdge
+            photoFboW = max(1, (maxFboEdge * effectiveAspect).roundToInt())
+        }
+        ensureFboSize(photoFboW, photoFboH)
 
         val viewAspect = surfaceWidth.toFloat() / max(1f, surfaceHeight.toFloat())
         var halfW = 1f
@@ -300,7 +317,7 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
         val screenFbo = IntArray(1)
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, screenFbo, 0)
 
-        // PASS 1 -> Render into FBO (RGB = graded color, A = pixel-aligned subject/hair matte)
+        // PASS 1 -> Render photo-aspect FBO (RGB = graded color, A = pixel-aligned subject/hair matte)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fboId)
         GLES20.glViewport(0, 0, fboWidth, fboHeight)
         GLES20.glDisable(GLES20.GL_BLEND)
@@ -311,7 +328,7 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
         val pos1 = GLES20.glGetAttribLocation(programPass1, "aPosition")
         val tex1 = GLES20.glGetAttribLocation(programPass1, "aTexCoord")
         GLES20.glEnableVertexAttribArray(pos1)
-        GLES20.glVertexAttribPointer(pos1, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer)
+        GLES20.glVertexAttribPointer(pos1, 2, GLES20.GL_FLOAT, false, 0, fullScreenVertexBuffer)
         GLES20.glEnableVertexAttribArray(tex1)
         GLES20.glVertexAttribPointer(tex1, 2, GLES20.GL_FLOAT, false, 0, texCoordBuffer)
 
@@ -350,8 +367,11 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(pos1)
         GLES20.glDisableVertexAttribArray(tex1)
 
-        // PASS 1.5 -> Warp Matte + Depth Guide into screen-aligned FBO when Blur is active
-        if (params.blur.isModified && hasUploadedBlurMask && !compareBefore && !inCropMode && programBlurGuide != 0) {
+        val bypassSpatial = compareBefore || inCropMode
+        val runBlurPipeline = !bypassSpatial && (params.blur.isModified || blurDebugView != BlurDebugView.FINAL)
+
+        // PASS 1.5 -> Warp Matte + Depth Guide into photo-aspect FBO
+        if (runBlurPipeline && hasUploadedBlurMask && programBlurGuide != 0) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fboGuideId)
             GLES20.glViewport(0, 0, fboWidth, fboHeight)
             GLES20.glDisable(GLES20.GL_BLEND)
@@ -362,7 +382,7 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
             val posG = GLES20.glGetAttribLocation(programBlurGuide, "aPosition")
             val texG = GLES20.glGetAttribLocation(programBlurGuide, "aTexCoord")
             GLES20.glEnableVertexAttribArray(posG)
-            GLES20.glVertexAttribPointer(posG, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer)
+            GLES20.glVertexAttribPointer(posG, 2, GLES20.GL_FLOAT, false, 0, fullScreenVertexBuffer)
             GLES20.glEnableVertexAttribArray(texG)
             GLES20.glVertexAttribPointer(texG, 2, GLES20.GL_FLOAT, false, 0, texCoordBuffer)
 
@@ -381,7 +401,22 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
             GLES20.glDisableVertexAttribArray(texG)
         }
 
-        // PASS 2 -> Spatial Effects + Sharpening + Hair-Safe Depth Bokeh onto Screen
+        // PASS 2A..2D -> Shared Lens Blur Pipeline (Guide Smooth + Dilate + Push-Pull Fill + Mipmaps + 160-tap Bokeh)
+        if (runBlurPipeline) {
+            lensBlurPipeline.execute(
+                pass1TexId = fboColorTexId,
+                blurGuideTexId = fboGuideTexId,
+                width = fboWidth,
+                height = fboHeight,
+                params = params,
+                hasBlurMask = hasUploadedBlurMask,
+                flipYForTop = true,
+                quadVertexBuffer = fullScreenVertexBuffer,
+                quadTexCoordBuffer = fboTexCoordBuffer
+            )
+        }
+
+        // PASS 2E -> Spatial Effects + Smooth Bokeh Upsample + Hair-Safe Composite onto Screen
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, screenFbo[0])
         GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
         GLES20.glClearColor(0.039f, 0.043f, 0.055f, 1f)
@@ -391,7 +426,7 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
         val pos2 = GLES20.glGetAttribLocation(programPass2, "aPosition")
         val tex2 = GLES20.glGetAttribLocation(programPass2, "aTexCoord")
         GLES20.glEnableVertexAttribArray(pos2)
-        GLES20.glVertexAttribPointer(pos2, 2, GLES20.GL_FLOAT, false, 0, fullScreenVertexBuffer)
+        GLES20.glVertexAttribPointer(pos2, 2, GLES20.GL_FLOAT, false, 0, vertexBuffer)
         GLES20.glEnableVertexAttribArray(tex2)
         GLES20.glVertexAttribPointer(tex2, 2, GLES20.GL_FLOAT, false, 0, fboTexCoordBuffer)
 
@@ -399,24 +434,47 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboColorTexId)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uPass1Tex"), 0)
 
+        val smoothTex = if (runBlurPipeline) lensBlurPipeline.smoothGuideTextureId else fboGuideTexId
+        val inpaintTex = if (runBlurPipeline) lensBlurPipeline.inpaintedBgTextureId else fboColorTexId
+        val bokehTex = if (runBlurPipeline) lensBlurPipeline.bokehHalfTextureId else fboColorTexId
+
         GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboGuideTexId)
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uBlurGuideTex"), 1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, smoothTex)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uSmoothGuideTex"), 1)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, inpaintTex)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uInpaintTex"), 2)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bokehTex)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(programPass2, "uBokehHalfTex"), 3)
 
         SpatialPostShader.bindUniforms(
             program = programPass2,
             params = params,
             width = fboWidth,
             height = fboHeight,
-            bypass = compareBefore || inCropMode,
-            hasBlurMask = hasUploadedBlurMask
+            halfWidth = if (runBlurPipeline) lensBlurPipeline.bokehHalfWidth else fboWidth,
+            halfHeight = if (runBlurPipeline) lensBlurPipeline.bokehHalfHeight else fboHeight,
+            bypass = bypassSpatial,
+            hasBlurMask = hasUploadedBlurMask,
+            debugView = if (bypassSpatial) BlurDebugView.FINAL else blurDebugView
         )
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glDisableVertexAttribArray(pos2)
         GLES20.glDisableVertexAttribArray(tex2)
     }
 
-    fun computeDisplayedQuadNorm(viewW: Float, viewH: Float, params: EditParams, isCropMode: Boolean): QuadBounds {
+    fun computeDisplayedQuadNorm(
+        viewW: Float,
+        viewH: Float,
+        params: EditParams,
+        isCropMode: Boolean,
+        zoom: Float = zoomScale,
+        offsetX: Float = panX,
+        offsetY: Float = panY
+    ): QuadBounds {
         if (viewW <= 0f || viewH <= 0f) return QuadBounds(0f, 0f, 1f, 1f)
         val normRot = ((params.rotationDegrees90 % 360) + 360) % 360
         val rotatedW = if (normRot == 90 || normRot == 270) imageHeight.toFloat() else imageWidth.toFloat()
@@ -436,14 +494,14 @@ class ExposureGLRenderer : GLSurfaceView.Renderer {
             halfW = effectiveAspect / viewAspect
         }
 
-        val zoom = if (isCropMode) 0.90f else zoomScale
-        val offsetX = if (isCropMode) 0f else panX
-        val offsetY = if (isCropMode) 0f else panY
+        val effectiveZoom = if (isCropMode) 0.90f else zoom
+        val effectiveOffsetX = if (isCropMode) 0f else offsetX
+        val effectiveOffsetY = if (isCropMode) 0f else offsetY
 
-        val leftNdc = -halfW * zoom + offsetX
-        val rightNdc = halfW * zoom + offsetX
-        val topNdc = halfH * zoom - offsetY
-        val bottomNdc = -halfH * zoom - offsetY
+        val leftNdc = -halfW * effectiveZoom + effectiveOffsetX
+        val rightNdc = halfW * effectiveZoom + effectiveOffsetX
+        val topNdc = halfH * effectiveZoom - effectiveOffsetY
+        val bottomNdc = -halfH * effectiveZoom - effectiveOffsetY
 
         return QuadBounds(
             left = (leftNdc + 1f) * 0.5f,

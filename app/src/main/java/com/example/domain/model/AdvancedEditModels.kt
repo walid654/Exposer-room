@@ -87,6 +87,28 @@ enum class BokehShape {
     CAT_EYE
 }
 
+enum class BlurDebugView {
+    FINAL,
+    ALPHA_MATTE,
+    DEPTH_MAP,
+    INPAINTED_BG,
+    BLURRED_LAYER
+}
+
+enum class BlurRefineBrushMode {
+    ADD,
+    ERASE,
+    FEATHER
+}
+
+@JsonClass(generateAdapter = false)
+data class BlurRefineStroke(
+    val points: List<BrushPoint> = emptyList(),
+    val mode: BlurRefineBrushMode = BlurRefineBrushMode.ADD,
+    val size: Float = 0.06f,
+    val feather: Float = 0.50f
+)
+
 @JsonClass(generateAdapter = false)
 data class BlurParams(
     val amount: Float = 0f,          // 0..100
@@ -96,7 +118,8 @@ data class BlurParams(
     val focalDepth: Float = 0.78f,    // 0..1 normalized inverse depth of subject focal plane
     val hasDepthMap: Boolean = false,
     val useOnlineAi: Boolean = true,
-    val matteSource: String = "on_device" // "cloudflare" or "on_device"
+    val matteSource: String = "on_device", // "cloudflare" or "on_device"
+    val refineStrokes: List<BlurRefineStroke> = emptyList()
 ) {
     val isModified: Boolean get() = amount > 0.5f
 }

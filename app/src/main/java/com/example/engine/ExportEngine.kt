@@ -118,7 +118,20 @@ class ExportEngine(private val context: Context) {
 
         val blurMaskBmp = params.blur.cachedSubjectMaskPath
             ?.takeIf { params.blur.isModified }
-            ?.let { path -> BitmapFactory.decodeFile(path) }
+            ?.let { path ->
+                val base = BitmapFactory.decodeFile(path) ?: return@let null
+                if (params.blur.refineStrokes.isEmpty()) {
+                    base
+                } else {
+                    val refined = com.example.engine.masking.BlurMatteRefiner.applyRefineStrokes(
+                        baseGuide = base,
+                        strokes = params.blur.refineStrokes,
+                        focalDepth = params.blur.focalDepth
+                    )
+                    if (refined !== base && !base.isRecycled) base.recycle()
+                    refined
+                }
+            }
 
         val curveLutBmp = if (params.toneCurve.isModified) {
             CurveLutGenerator.generateLutBitmap(params.toneCurve)

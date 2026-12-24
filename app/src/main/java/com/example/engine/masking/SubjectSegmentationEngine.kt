@@ -107,7 +107,7 @@ class SubjectSegmentationEngine(
         workerUrl: String
     ): LensBlurGuideResult = withContext(Dispatchers.Default) {
         val outFile = File(masksDir, "${photoId}_blur_matte.png")
-        val maxEdge = 768
+        val maxEdge = 1024
         val workW: Int
         val workH: Int
         if (proxyBitmap.width >= proxyBitmap.height) {
@@ -159,7 +159,8 @@ class SubjectSegmentationEngine(
             matteSource = "on_device"
         }
 
-        val allowModelDownload = NetworkStatusHelper.isOnline(appContext) && (consentGranted != false)
+        // Declining cloud photo upload must not block downloading the on-device Depth Anything ONNX model
+        val allowModelDownload = NetworkStatusHelper.isOnline(appContext)
         val depthRes = depthAnythingEngine.estimateDepth(
             guideBitmap = workBmp,
             subjectMatte = subjectMatte,
@@ -222,12 +223,19 @@ class SubjectSegmentationEngine(
                 FloatArray(n) { i ->
                     val s = selfie[i]
                     val o = subject[i]
-                    val fused = max(s, o)
-                    if (s > 0.65f || o > 0.72f) max(fused, 0.92f) else fused
+                    when {
+                        // Solid interior: lock confidently
+                        o > 0.60f -> max(o, s).coerceAtLeast(0.94f)
+                        // Edge band around subject: let selfie assist slightly without inheriting 256x256 outer halo
+                        o > 0.14f -> max(o, min(s, o * 1.45f + 0.18f))
+                        // Only accept very high-confidence selfie core (e.g., stray dark beard/hair) outside subject
+                        s > 0.80f -> s * 0.88f
+                        else -> o * 0.5f
+                    }
                 }
             }
-            selfie != null && maskCoverage(selfie) > 0.02f -> selfie
             subject != null && maskCoverage(subject) > 0.015f -> subject
+            selfie != null && maskCoverage(selfie) > 0.02f -> selfie
             else -> computeGeodesicSaliencyMask(workBmp)
         }
 
@@ -235,7 +243,7 @@ class SubjectSegmentationEngine(
             guideBitmap = workBmp,
             rawMask = baseMask,
             radius = 8,
-            eps = 0.0018f
+            eps = 0.0008f
         )
     }
 
