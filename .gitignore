@@ -16,4 +16,9 @@
 local.properties
 .env
 debug.keystore
+*.jks
+*.keystore
+release-signing.env
 .android-preview/
+!apk-download/Exposure.apk
+
