@@ -168,39 +168,35 @@ object SpatialPostShader {
                             float fgAlpha = clamp(guide.r, 0.0, 1.0);
                             vec3 fgLin = srgbToLinear(col);
 
-                            // Remove background color fringes along soft matte edges (hair, beard, shoulder, arm)
-                            // without bleeding foreground colors outward onto background pixels
-                            if (fgAlpha > 0.24 && fgAlpha < 0.99) {
+                            // Gentle edge color decontamination using true interior foreground neighbors
+                            // (prevents noisy divide-by-alpha spikes, white sky rims, or dark soot around curly hair/beard)
+                            if (fgAlpha > 0.14 && fgAlpha < 0.92) {
                                 float minDim = min(1.0 / max(uTexelSize.x, 1e-5), 1.0 / max(uTexelSize.y, 1e-5));
-                                float stepPx = clamp(minDim * 0.0015, 1.0, 2.2);
+                                float stepPx = clamp(minDim * 0.0018, 1.0, 2.5);
                                 vec2 halfPx = uTexelSize * 0.5;
                                 vec3 pureFgSum = vec3(0.0);
                                 float pureFgW = 0.0;
-                                float minNeighborM = fgAlpha;
                                 for (int dy = -1; dy <= 1; dy++) {
                                     for (int dx = -1; dx <= 1; dx++) {
                                         if (dx == 0 && dy == 0) continue;
                                         vec2 suv = clamp(vTexCoord + vec2(float(dx), float(dy)) * stepPx * uTexelSize, halfPx, 1.0 - halfPx);
                                         float tapM = texture2D(uSmoothGuideTex, suv).r;
-                                        minNeighborM = min(minNeighborM, tapM);
-                                        float wFg = smoothstep(max(fgAlpha * 0.90, 0.58), 0.96, tapM);
+                                        float wFg = smoothstep(0.72, 0.96, tapM);
                                         if (wFg > 0.001) {
                                             pureFgSum += srgbToLinear(texture2D(uPass1Tex, suv).rgb) * wFg;
                                             pureFgW += wFg;
                                         }
                                     }
                                 }
-                                if (pureFgW > 0.01 && (fgAlpha < 0.96 || minNeighborM < 0.78)) {
+                                if (pureFgW > 0.05) {
                                     vec3 pureFgLin = pureFgSum / pureFgW;
                                     vec3 bgEst = mix(blurredLin, inpaintLin, 0.45);
-                                    vec3 unmixedFg = clamp((fgLin - (1.0 - fgAlpha) * bgEst) / max(fgAlpha, 0.35), 0.0, 1.0);
-                                    float neighborBlend = smoothstep(0.28, 0.62, fgAlpha) * 0.32;
-                                    vec3 targetFg = mix(unmixedFg, pureFgLin, neighborBlend);
-                                    float notPureBg = 1.0 - exp(-dot(fgLin - bgEst, fgLin - bgEst) / (2.0 * 0.04 * 0.04));
-                                    float spillGate = mix(notPureBg, 1.0, smoothstep(0.28, 0.55, fgAlpha));
-                                    float edgeWindow = smoothstep(0.24, 0.46, fgAlpha) * (1.0 - smoothstep(0.82, 0.995, fgAlpha));
-                                    float spillFactor = edgeWindow * spillGate * smoothstep(0.01, 0.25, pureFgW);
-                                    fgLin = mix(fgLin, targetFg, spillFactor * 0.85);
+                                    // Conservative unmix clamped with safe denominator to prevent color amplification
+                                    vec3 unmixedFg = clamp((fgLin - (1.0 - fgAlpha) * bgEst) / max(fgAlpha, 0.62), 0.0, 1.0);
+                                    vec3 targetFg = mix(unmixedFg, pureFgLin, 0.55);
+                                    float edgeWindow = smoothstep(0.14, 0.42, fgAlpha) * (1.0 - smoothstep(0.68, 0.92, fgAlpha));
+                                    float spillFactor = edgeWindow * smoothstep(0.05, 0.40, pureFgW);
+                                    fgLin = mix(fgLin, targetFg, spillFactor * 0.50);
                                 }
                             }
 

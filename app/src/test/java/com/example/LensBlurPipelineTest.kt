@@ -573,6 +573,62 @@ class LensBlurPipelineTest {
         }
     }
 
+    @Test
+    fun `refineSoftHair rejects colored and dark background specks near hair without inflating matte`() {
+        val w = 96
+        val h = 96
+        val pixels = IntArray(w * h)
+        val rawMask = FloatArray(w * h)
+
+        val cx = 48f
+        val cy = 48f
+        val hairR = 22f
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val idx = y * w + x
+                val dx = x - cx
+                val dy = y - cy
+                val d = sqrt(dx * dx + dy * dy)
+                if (d <= hairR) {
+                    // Dark curly hair/beard core
+                    pixels[idx] = Color.rgb(32, 28, 28)
+                    rawMask[idx] = 1.0f
+                } else {
+                    // Soft bright gray/sky background
+                    pixels[idx] = Color.rgb(210, 212, 215)
+                    // Simulate soft blurry outer probability tail (0.0..0.28)
+                    rawMask[idx] = (0.30f - (d - hairR) * 0.03f).coerceIn(0f, 0.30f)
+                }
+            }
+        }
+        // Plant floating bright red dash & dark twig specks right inside the blurry outer edge band (5..8px outside hair)
+        for (dx in 0..3) {
+            pixels[(26 * w) + (26 + dx)] = Color.rgb(185, 35, 35) // red confetti speck
+            pixels[(38 * w) + (75 + dx)] = Color.rgb(28, 26, 26)  // dark twig speck
+        }
+        val bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+        val refined = try {
+            GuidedMaskRefiner.refineSoftHair(bmp, rawMask, radius = 6, eps = 0.001f)
+        } finally {
+            bmp.recycle()
+        }
+
+        // Verify neither the red speck nor the dark speck gets promoted to sharp foreground
+        val redSpeckAlpha = refined[26 * w + 27]
+        val darkSpeckAlpha = refined[38 * w + 76]
+        val coreAlpha = refined[48 * w + 48]
+        assertTrue("Expected subject hair core solid (>0.95), got $coreAlpha", coreAlpha > 0.95f)
+        assertTrue("Expected red background speck suppressed (<0.05), got $redSpeckAlpha", redSpeckAlpha < 0.05f)
+        assertTrue("Expected dark background speck suppressed (<0.05), got $darkSpeckAlpha", darkSpeckAlpha < 0.05f)
+
+        // Verify shader enforces balanced Lightroom transition and no aggressive 0.08..0.64 boosting
+        val guideShader = LensBlurShaders.GUIDE_SMOOTH_FRAGMENT_SHADER
+        assertTrue("Expected balanced smoothstep(0.18, 0.82, mRefined)", guideShader.contains("smoothstep(0.18, 0.82, mRefined)"))
+        assertFalse("Must not use aggressive smoothstep(0.08, 0.64, ...)", guideShader.contains("smoothstep(0.08, 0.64"))
+        assertTrue("Expected symmetric bokeh gather without 0.04 occlusion starvation",
+            LensBlurShaders.BOKEH_GATHER_FRAGMENT_SHADER.contains("mix(0.72, 1.0, isRealBg)"))
+    }
+
     // ---- Deterministic CPU Mirror of GPU Multi-Pass Pipeline ----
 
     private class FloatRgb(val w: Int, val h: Int) {

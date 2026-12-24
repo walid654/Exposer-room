@@ -106,7 +106,7 @@ class SubjectSegmentationEngine(
         consentGranted: Boolean?,
         workerUrl: String
     ): LensBlurGuideResult = withContext(Dispatchers.Default) {
-        val outFile = File(masksDir, "${photoId}_blur_matte.png")
+        val outFile = File(masksDir, "${photoId}_blur_matte_v2.png")
         val maxEdge = 1024
         val workW: Int
         val workH: Int
@@ -217,20 +217,22 @@ class SubjectSegmentationEngine(
         val selfie = runSelfieSegmentation(workBmp)
         val subject = runSubjectSegmentation(workBmp)
 
-        val n = workBmp.width * workBmp.height
+        val w = workBmp.width
+        val h = workBmp.height
+        val n = w * h
         val baseMask = when {
             selfie != null && subject != null && maskCoverage(selfie) > 0.02f && maskCoverage(subject) > 0.015f -> {
                 FloatArray(n) { i ->
                     val s = selfie[i]
                     val o = subject[i]
                     when {
-                        // Solid interior: lock confidently
-                        o > 0.60f -> max(o, s).coerceAtLeast(0.94f)
-                        // Edge band around subject: let selfie assist slightly without inheriting 256x256 outer halo
-                        o > 0.14f -> max(o, min(s, o * 1.45f + 0.18f))
-                        // Only accept very high-confidence selfie core (e.g., stray dark beard/hair) outside subject
-                        s > 0.80f -> s * 0.88f
-                        else -> o * 0.5f
+                        // Solid subject interior: keep crisp and hole-free
+                        o > 0.65f -> max(o, s).coerceAtLeast(0.95f)
+                        // Boundary band: require mutual support so neither model inflates stray background noise
+                        o > 0.22f -> (o * 0.68f + s * 0.32f).coerceIn(0f, 1f)
+                        // Outside SubjectSegmentation: only allow very strong selfie confidence where subject is non-zero
+                        o > 0.06f && s > 0.78f -> min(0.85f, o * 0.55f + s * 0.45f)
+                        else -> 0f
                     }
                 }
             }
@@ -239,12 +241,215 @@ class SubjectSegmentationEngine(
             else -> computeGeodesicSaliencyMask(workBmp)
         }
 
-        return GuidedMaskRefiner.refineSoftHair(
+        // Remove detached background fragments/islands BEFORE edge refinement so guided filter never locks onto them
+        val cleanedRaw = removeIsolatedIslandsAndFillHoles(baseMask, w, h, padPx = 4)
+
+        val refined = GuidedMaskRefiner.refineSoftHair(
             guideBitmap = workBmp,
-            rawMask = baseMask,
-            radius = 8,
-            eps = 0.0008f
+            rawMask = cleanedRaw,
+            radius = 6,
+            eps = 0.001f
         )
+
+        // Final island pruning + ultra-low haze clamp for Lightroom-clean edges around hair and beard
+        val cleanedFinal = removeIsolatedIslandsAndFillHoles(refined, w, h, padPx = 2)
+        for (i in 0 until n) {
+            val v = cleanedFinal[i]
+            cleanedFinal[i] = when {
+                v < 0.05f -> 0f
+                v > 0.96f -> 1f
+                else -> v
+            }
+        }
+        return cleanedFinal
+    }
+
+    /**
+     * Connected-component cleanup run on a fast <=256px grid:
+     * 1) Keeps only the dominant foreground subject component(s) (>= 15% of largest area),
+     *    completely erasing detached floating noise islands/confetti in the background.
+     * 2) Fills small enclosed interior holes inside the head/hair/beard/clothing silhouette.
+     * 3) Dilates the valid component envelope by [padPx] (on the 256px grid) with soft feathering
+     *    so natural wispy hair/beard edges right next to the head are preserved untouched.
+     */
+    private fun removeIsolatedIslandsAndFillHoles(
+        mask: FloatArray,
+        w: Int,
+        h: Int,
+        padPx: Int
+    ): FloatArray {
+        if (mask.size != w * h || w <= 4 || h <= 4) return mask
+        val maxGrid = 256
+        val gw: Int
+        val gh: Int
+        if (w >= h) {
+            gw = min(maxGrid, w)
+            gh = max(1, (h * (gw.toFloat() / w)).roundToInt())
+        } else {
+            gh = min(maxGrid, h)
+            gw = max(1, (w * (gh.toFloat() / h)).roundToInt())
+        }
+        val gn = gw * gh
+        val small = resampleBilinear(mask, w, h, gw, gh)
+
+        // 1) Label 8-connected foreground components (>= 0.42)
+        val labels = IntArray(gn)
+        val compSizes = ArrayList<Int>(64).apply { add(0) } // 1-indexed
+        val queue = IntArray(gn)
+        var nextLabel = 1
+
+        for (i in 0 until gn) {
+            if (small[i] >= 0.42f && labels[i] == 0) {
+                var head = 0
+                var tail = 0
+                queue[tail++] = i
+                labels[i] = nextLabel
+                var count = 0
+                while (head < tail) {
+                    val cur = queue[head++]
+                    count++
+                    val cx = cur % gw
+                    val cy = cur / gw
+                    for (dy in -1..1) {
+                        val ny = cy + dy
+                        if (ny !in 0 until gh) continue
+                        val rowOff = ny * gw
+                        for (dx in -1..1) {
+                            if (dx == 0 && dy == 0) continue
+                            val nx = cx + dx
+                            if (nx !in 0 until gw) continue
+                            val ni = rowOff + nx
+                            if (labels[ni] == 0 && small[ni] >= 0.42f) {
+                                labels[ni] = nextLabel
+                                queue[tail++] = ni
+                            }
+                        }
+                    }
+                }
+                compSizes.add(count)
+                nextLabel++
+            }
+        }
+
+        var maxArea = 0
+        for (lbl in 1 until nextLabel) {
+            if (compSizes[lbl] > maxArea) maxArea = compSizes[lbl]
+        }
+        if (maxArea == 0) return mask
+
+        val minKeepArea = max(12, (maxArea * 0.15f).roundToInt())
+        val keepMask = FloatArray(gn)
+        for (i in 0 until gn) {
+            val lbl = labels[i]
+            if (lbl > 0 && compSizes[lbl] >= minKeepArea) {
+                keepMask[i] = 1f
+            }
+        }
+
+        // 2) Fill only small enclosed interior holes (<= 2.5% of max subject area) so genuine
+        //    background gaps (e.g. between arm & torso) remain blurred while hair/face stay solid.
+        val isOuterBg = BooleanArray(gn)
+        var bHead = 0
+        var bTail = 0
+        fun seedBorder(idx: Int) {
+            if (!isOuterBg[idx] && keepMask[idx] < 0.5f) {
+                isOuterBg[idx] = true
+                queue[bTail++] = idx
+            }
+        }
+        for (x in 0 until gw) {
+            seedBorder(x)
+            seedBorder((gh - 1) * gw + x)
+        }
+        for (y in 0 until gh) {
+            seedBorder(y * gw)
+            seedBorder(y * gw + (gw - 1))
+        }
+        while (bHead < bTail) {
+            val cur = queue[bHead++]
+            val cx = cur % gw
+            val cy = cur / gw
+            if (cx > 0) seedBorder(cur - 1)
+            if (cx < gw - 1) seedBorder(cur + 1)
+            if (cy > 0) seedBorder(cur - gw)
+            if (cy < gh - 1) seedBorder(cur + gw)
+        }
+        val maxHoleArea = max(8, (maxArea * 0.025f).roundToInt())
+        val holeVisited = BooleanArray(gn)
+        val holeFilled = FloatArray(gn) { keepMask[it] }
+        for (i in 0 until gn) {
+            if (!isOuterBg[i] && keepMask[i] < 0.5f && !holeVisited[i]) {
+                var hHead = 0
+                var hTail = 0
+                queue[hTail++] = i
+                holeVisited[i] = true
+                while (hHead < hTail) {
+                    val cur = queue[hHead++]
+                    val cx = cur % gw
+                    val cy = cur / gw
+                    if (cx > 0 && !isOuterBg[cur - 1] && keepMask[cur - 1] < 0.5f && !holeVisited[cur - 1]) {
+                        holeVisited[cur - 1] = true; queue[hTail++] = cur - 1
+                    }
+                    if (cx < gw - 1 && !isOuterBg[cur + 1] && keepMask[cur + 1] < 0.5f && !holeVisited[cur + 1]) {
+                        holeVisited[cur + 1] = true; queue[hTail++] = cur + 1
+                    }
+                    if (cy > 0 && !isOuterBg[cur - gw] && keepMask[cur - gw] < 0.5f && !holeVisited[cur - gw]) {
+                        holeVisited[cur - gw] = true; queue[hTail++] = cur - gw
+                    }
+                    if (cy < gh - 1 && !isOuterBg[cur + gw] && keepMask[cur + gw] < 0.5f && !holeVisited[cur + gw]) {
+                        holeVisited[cur + gw] = true; queue[hTail++] = cur + gw
+                    }
+                }
+                if (hTail <= maxHoleArea) {
+                    for (k in 0 until hTail) {
+                        holeFilled[queue[k]] = 1f
+                    }
+                }
+            }
+        }
+
+        // 3) Dilate keep envelope by padPx so wispy attached hair/beard curls are preserved
+        val dilated = FloatArray(gn)
+        if (padPx > 0) {
+            // Separable box dilation (fast O(N))
+            val tmp = FloatArray(gn)
+            for (y in 0 until gh) {
+                val row = y * gw
+                for (x in 0 until gw) {
+                    var mx = 0f
+                    val x0 = max(0, x - padPx)
+                    val x1 = min(gw - 1, x + padPx)
+                    for (xx in x0..x1) {
+                        val v = holeFilled[row + xx]
+                        if (v > mx) mx = v
+                    }
+                    tmp[row + x] = mx
+                }
+            }
+            for (y in 0 until gh) {
+                val y0 = max(0, y - padPx)
+                val y1 = min(gh - 1, y + padPx)
+                val row = y * gw
+                for (x in 0 until gw) {
+                    var mx = 0f
+                    for (yy in y0..y1) {
+                        val v = tmp[yy * gw + x]
+                        if (v > mx) mx = v
+                    }
+                    dilated[row + x] = mx
+                }
+            }
+        } else {
+            System.arraycopy(holeFilled, 0, dilated, 0, gn)
+        }
+
+        val fullKeep = resampleBilinear(dilated, gw, gh, w, h)
+        val fullFilled = resampleBilinear(holeFilled, gw, gh, w, h)
+        return FloatArray(mask.size) { i ->
+            val gated = mask[i] * fullKeep[i]
+            // Gently restore interior holes inside the silhouette so face/beard/hair never show punch-through blur
+            if (fullFilled[i] > 0.90f && gated < 0.72f) max(gated, fullFilled[i] * 0.92f) else gated
+        }
     }
 
     suspend fun generatePortraitBlurMask(

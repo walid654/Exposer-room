@@ -69,12 +69,13 @@ object GuidedMaskRefiner {
     }
 
     /**
-     * Two-stage 3-channel RGB Color Guided + Local Color-Line Alpha Matting filter
-     * for hair, beard curls, ear contours, and clothing edges:
-     * 1) Coarse RGB guided pass aligns low-res ML Kit boundaries onto real color contours.
-     * 2) Fine RGB guided pass resolves fine hair/beard strands.
-     * 3) Color-line matting in the unknown transition rim solves alpha = dot(I - B, F - B) / ||F - B||^2
-     *    so dark curly hair & beard strands separate cleanly from bright sky or gray road.
+     * Two-stage regularized 3-channel RGB Color Guided Filter + outlier-rejected Color-Line Alpha
+     * refinement tuned for curly hair, beard edges, ear contours, and clothing:
+     * 1) Coarse regularized RGB guided pass aligns low-res ML Kit boundaries onto true contours
+     *    without amplifying background texture/noise into detached islands.
+     * 2) Fine RGB guided pass tightens hair/beard edges cleanly.
+     * 3) Bounded, residual-gated color-line refinement only adjusts pixels inside a tight edge band
+     *    whose RGB truly lies on the local F-B segment (rejecting colored background specks/debris).
      */
     fun refineSoftHair(
         guideBitmap: Bitmap,
@@ -100,13 +101,16 @@ object GuidedMaskRefiner {
             b[i] = Color.blue(px) / 255f
         }
 
-        // Stage 1 & 2: Tight two-scale RGB guided pass (keeps boundary within ~4px instead of bloating outward)
-        val coarseGuided = runColorGuidedDepthPass(r, g, b, rawMask, w, h, max(3, min(5, radius)), max(0.0004f, eps))
-        val fineGuided = runColorGuidedDepthPass(r, g, b, coarseGuided, w, h, 2, max(0.00025f, eps * 0.5f))
+        // Stage 1 & 2: Crisp two-scale RGB guided filter so shirt/shoulder/hair edges snap tightly
+        // with zero outer halo leakage (matching Lightroom edge tightness).
+        val coarseRadius = max(3, min(5, radius))
+        val coarseEps = max(0.0005f, eps)
+        val coarseGuided = runColorGuidedDepthPass(r, g, b, rawMask, w, h, coarseRadius, coarseEps)
+        val fineGuided = runColorGuidedDepthPass(r, g, b, coarseGuided, w, h, 2, max(0.0003f, eps * 0.5f))
 
-        // Stage 3: Local Color-Line Alpha Matting on unknown rim pixels (0.04 < alpha < 0.94)
+        // Stage 3: Residual-gated, prior-bounded local color-line matting strictly on the narrow edge band
         val out = FloatArray(n)
-        val sampleDists = intArrayOf(3, 6, 10, 14)
+        val sampleDists = intArrayOf(3, 6, 9)
         val dx = intArrayOf(-1, 0, 1, -1, 1, -1, 0, 1)
         val dy = intArrayOf(-1, -1, -1, 0, 0, 1, 1, 1)
 
@@ -114,62 +118,121 @@ object GuidedMaskRefiner {
             for (x in 0 until w) {
                 val i = y * w + x
                 val gVal = fineGuided[i]
-                if (gVal <= 0.04f && rawMask[i] <= 0.04f) {
+                val rVal = rawMask[i]
+
+                // Suppress low-confidence haze & detached probability tails cleanly to 0
+                if (gVal <= 0.14f || (gVal < 0.22f && rVal < 0.08f)) {
                     out[i] = 0f
                     continue
                 }
-                if (gVal >= 0.94f && rawMask[i] >= 0.90f) {
+                if (gVal >= 0.88f && rVal >= 0.82f) {
                     out[i] = 1f
                     continue
                 }
 
-                var fR = 0f; var fG = 0f; var fB = 0f; var fW = 0f
-                var bR = 0f; var bG = 0f; var bB = 0f; var bW = 0f
-                for (dist in sampleDists) {
-                    val spatialW = when (dist) {
-                        3 -> 1.0f
-                        6 -> 0.65f
-                        10 -> 0.40f
-                        else -> 0.25f
+                var alpha = gVal
+                // Only run color-line refinement inside a tight edge band supported by the raw mask
+                if (gVal in 0.16f..0.84f && rVal > 0.05f) {
+                    var fR = 0f; var fG = 0f; var fB = 0f; var fW = 0f
+                    var bR = 0f; var bG = 0f; var bB = 0f; var bW = 0f
+                    for (dist in sampleDists) {
+                        val spatialW = when (dist) {
+                            3 -> 1.0f
+                            6 -> 0.65f
+                            else -> 0.35f
+                        }
+                        for (k in 0 until 8) {
+                            val nx = (x + dx[k] * dist).coerceIn(0, w - 1)
+                            val ny = (y + dy[k] * dist).coerceIn(0, h - 1)
+                            val nIdx = ny * w + nx
+                            val nm = fineGuided[nIdx]
+                            val rm = rawMask[nIdx]
+                            if (nm > 0.85f && rm > 0.70f) {
+                                val wTap = spatialW * ((nm - 0.85f) / 0.15f).coerceIn(0.15f, 1f)
+                                fR += r[nIdx] * wTap; fG += g[nIdx] * wTap; fB += b[nIdx] * wTap
+                                fW += wTap
+                            } else if (nm < 0.12f && rm < 0.15f) {
+                                val wTap = spatialW * ((0.12f - nm) / 0.12f).coerceIn(0.15f, 1f)
+                                bR += r[nIdx] * wTap; bG += g[nIdx] * wTap; bB += b[nIdx] * wTap
+                                bW += wTap
+                            }
+                        }
                     }
-                    for (k in 0 until 8) {
-                        val nx = (x + dx[k] * dist).coerceIn(0, w - 1)
-                        val ny = (y + dy[k] * dist).coerceIn(0, h - 1)
-                        val nIdx = ny * w + nx
-                        val nm = fineGuided[nIdx]
-                        val rm = rawMask[nIdx]
-                        if (nm > 0.82f) {
-                            val wTap = spatialW * ((nm - 0.82f) / 0.18f).coerceIn(0.1f, 1f)
-                            fR += r[nIdx] * wTap; fG += g[nIdx] * wTap; fB += b[nIdx] * wTap
-                            fW += wTap
-                        } else if (nm < 0.12f || rm < 0.08f) {
-                            val conf = max((0.12f - nm) / 0.12f, (0.08f - rm) / 0.08f).coerceIn(0.1f, 1f)
-                            val wTap = spatialW * conf
-                            bR += r[nIdx] * wTap; bG += g[nIdx] * wTap; bB += b[nIdx] * wTap
-                            bW += wTap
+
+                    if (fW > 0.45f && bW > 0.45f) {
+                        val fgR = fR / fW; val fgG = fG / fW; val fgB = fB / fW
+                        val bgR = bR / bW; val bgG = bG / bW; val bgB = bB / bW
+                        val dR = fgR - bgR; val dG = fgG - bgG; val dB = fgB - bgB
+                        val dist2 = dR * dR + dG * dG + dB * dB
+                        if (dist2 > 0.0225f) { // ||F - B|| > 0.15
+                            val pR = r[i] - bgR; val pG = g[i] - bgG; val pB = b[i] - bgB
+                            val tProj = (pR * dR + pG * dG + pB * dB) / dist2
+                            val alphaLine = tProj.coerceIn(0f, 1f)
+
+                            // Reject background confetti/colored specks that do NOT lie on the F-B line segment
+                            val resR = pR - dR * alphaLine
+                            val resG = pG - dG * alphaLine
+                            val resB = pB - dB * alphaLine
+                            val perpDist2 = resR * resR + resG * resG + resB * resB
+                            val lineFit = (1f - (perpDist2 / max(0.015f, dist2 * 0.28f))).coerceIn(0f, 1f)
+
+                            val sep = kotlin.math.sqrt(dist2)
+                            val sepT = ((sep - 0.12f) / 0.20f).coerceIn(0f, 1f)
+                            val sepW = sepT * sepT * (3f - 2f * sepT) * lineFit * 0.55f
+
+                            // Clamp relative to guided prior so a single speck can never jump 0.18 -> 1.0
+                            val boundedLine = alphaLine.coerceIn(
+                                (gVal - 0.22f).coerceAtLeast(0f),
+                                (gVal + 0.22f).coerceAtMost(1f)
+                            )
+                            alpha = gVal * (1f - sepW) + boundedLine * sepW
                         }
                     }
                 }
 
-                var alpha = gVal
-                if (fW > 0.05f && bW > 0.05f) {
-                    val fgR = fR / fW; val fgG = fG / fW; val fgB = fB / fW
-                    val bgR = bR / bW; val bgG = bG / bW; val bgB = bB / bW
-                    val dR = fgR - bgR; val dG = fgG - bgG; val dB = fgB - bgB
-                    val dist2 = dR * dR + dG * dG + dB * dB
-                    if (dist2 > 0.01f) { // ||F - B|| > 0.10
-                        val dotNum = (r[i] - bgR) * dR + (g[i] - bgG) * dG + (b[i] - bgB) * dB
-                        val alphaLine = (dotNum / dist2).coerceIn(0f, 1f)
-                        val sep = kotlin.math.sqrt(dist2)
-                        val sepT = ((sep - 0.08f) / 0.14f).coerceIn(0f, 1f)
-                        val sepW = sepT * sepT * (3f - 2f * sepT) * 0.90f
-                        alpha = gVal * (1f - sepW) + alphaLine * sepW
+                // Balanced Lightroom-style transition centered around 0.50:
+                // snaps outer gray halo cleanly to 0 while keeping hair/beard curls soft & natural.
+                val t = ((alpha - 0.18f) / 0.64f).coerceIn(0f, 1f)
+                out[i] = t * t * (3f - 2f * t)
+            }
+        }
+
+        // Stage 4: Full-resolution 8-connected pruning seeded from confident subject core (rawMask >= 0.65).
+        // Completely erases detached dark/red/gray confetti specks even 1-2px outside hair silhouette,
+        // while preserving every real hair strand and beard curl connected to the head/body.
+        val connected = BooleanArray(n)
+        val queue = IntArray(n)
+        var head = 0
+        var tail = 0
+        for (i in 0 until n) {
+            if (rawMask[i] >= 0.65f && out[i] >= 0.25f) {
+                connected[i] = true
+                queue[tail++] = i
+            }
+        }
+        if (tail > 0) {
+            while (head < tail) {
+                val cur = queue[head++]
+                val cx = cur % w
+                val cy = cur / w
+                for (oy in -1..1) {
+                    val ny = cy + oy
+                    if (ny !in 0 until h) continue
+                    val rowOff = ny * w
+                    for (ox in -1..1) {
+                        if (ox == 0 && oy == 0) continue
+                        val nx = cx + ox
+                        if (nx !in 0 until w) continue
+                        val ni = rowOff + nx
+                        if (!connected[ni] && out[ni] >= 0.12f) {
+                            connected[ni] = true
+                            queue[tail++] = ni
+                        }
                     }
                 }
-
-                // Clean soft S-curve: drops weak < 0.08 halo, keeps hair/beard strands natural, locks >= 0.88 solid
-                val t = ((alpha - 0.08f) / 0.80f).coerceIn(0f, 1f)
-                out[i] = t * t * (3f - 2f * t)
+            }
+            for (i in 0 until n) {
+                if (!connected[i]) out[i] = 0f
             }
         }
         return out

@@ -17,6 +17,7 @@ class PreferencesRepository(private val context: Context) {
     private object Keys {
         val LANGUAGE = stringPreferencesKey("app_language")
         val SHOW_HISTOGRAM = booleanPreferencesKey("show_histogram")
+        val DARK_THEME = booleanPreferencesKey("dark_theme")
         val ONLINE_BLUR_CONSENT = booleanPreferencesKey("online_blur_upload_consent")
         val CLOUDFLARE_WORKER_URL = stringPreferencesKey("cloudflare_blur_worker_url")
     }
@@ -27,6 +28,10 @@ class PreferencesRepository(private val context: Context) {
 
     val showHistogramFlow: Flow<Boolean> = context.exposureDataStore.data.map { prefs ->
         prefs[Keys.SHOW_HISTOGRAM] ?: true
+    }
+
+    val isDarkThemeFlow: Flow<Boolean> = context.exposureDataStore.data.map { prefs ->
+        prefs[Keys.DARK_THEME] ?: false
     }
 
     /**
@@ -53,6 +58,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setShowHistogram(visible: Boolean) {
         context.exposureDataStore.edit { prefs ->
             prefs[Keys.SHOW_HISTOGRAM] = visible
+        }
+    }
+
+    suspend fun setDarkTheme(dark: Boolean) {
+        context.exposureDataStore.edit { prefs ->
+            prefs[Keys.DARK_THEME] = dark
         }
     }
 

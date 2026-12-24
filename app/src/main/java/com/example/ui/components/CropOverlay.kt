@@ -203,15 +203,15 @@ fun CropOverlay(
         val cw = (cr - cl).coerceAtLeast(1f)
         val ch = (cb - ct).coerceAtLeast(1f)
 
-        // Dimmed outside scrim
-        val scrim = Color.Black.copy(alpha = 0.62f)
+        // Dimmed outside scrim (retro warm dark scrim rgba(30,24,16,.55))
+        val scrim = Color(0x8C1E1810)
         drawRect(scrim, topLeft = Offset.Zero, size = Size(w, ct))
         drawRect(scrim, topLeft = Offset(0f, cb), size = Size(w, h - cb))
         drawRect(scrim, topLeft = Offset(0f, ct), size = Size(cl, ch))
         drawRect(scrim, topLeft = Offset(cr, ct), size = Size(w - cr, ch))
 
         // Rule of thirds grid
-        val gridColor = Color.White.copy(alpha = 0.35f)
+        val gridColor = Color.White.copy(alpha = 0.55f)
         val gridStroke = 1.dp.toPx()
         for (i in 1..2) {
             val gx = cl + cw * (i / 3f)
@@ -222,7 +222,7 @@ fun CropOverlay(
 
         // Outer border
         drawRect(
-            color = Color.White.copy(alpha = 0.9f),
+            color = Color.White.copy(alpha = 0.92f),
             topLeft = Offset(cl, ct),
             size = Size(cw, ch),
             style = Stroke(width = 1.5.dp.toPx())
@@ -231,7 +231,7 @@ fun CropOverlay(
         // Corner L-brackets
         val bracketLen = min(22.dp.toPx(), min(cw, ch) * 0.3f)
         val bracketStroke = 3.5.dp.toPx()
-        val bracketColor = ApertureGold
+        val bracketColor = Color(0xFFF5901E)
 
         fun drawCorner(x: Float, y: Float, dx: Float, dy: Float) {
             val path = Path().apply {

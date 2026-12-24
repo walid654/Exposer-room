@@ -15,8 +15,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.example.engine.HistogramData
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.RetroTheme
 import kotlin.math.max
 
 @Composable
@@ -25,19 +24,19 @@ fun HistogramOverlay(
     modifier: Modifier = Modifier
 ) {
     if (data == null) return
+    val c = RetroTheme.colors
     Box(
         modifier = modifier
-            .width(136.dp)
-            .height(54.dp)
-            .background(ObsidianBg.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
-            .border(1.dp, HairlineBorder.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
-            .padding(6.dp)
+            .width(126.dp)
+            .height(50.dp)
+            .background(c.photoBg.copy(alpha = 0.84f), RoundedCornerShape(8.dp))
+            .border(1.dp, c.hi.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .padding(5.dp)
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val bins = data.luma.size
             if (bins < 2) return@Canvas
 
-            // Ignore extreme 0 and max bin spikes slightly for smooth normalization
             var peak = 1
             for (i in 1 until bins - 1) {
                 peak = max(peak, data.luma[i])
@@ -61,12 +60,12 @@ fun HistogramOverlay(
                 return path
             }
 
-            drawPath(buildPath(data.red), color = Color(0xFFFF5252).copy(alpha = 0.34f))
-            drawPath(buildPath(data.green), color = Color(0xFF4ADE80).copy(alpha = 0.34f))
-            drawPath(buildPath(data.blue), color = Color(0xFF60A5FA).copy(alpha = 0.34f))
+            drawPath(buildPath(data.red), color = Color(0xFFFF6B5B).copy(alpha = 0.38f))
+            drawPath(buildPath(data.green), color = Color(0xFF66D19E).copy(alpha = 0.36f))
+            drawPath(buildPath(data.blue), color = Color(0xFF6AAAF7).copy(alpha = 0.38f))
             drawPath(
                 path = buildPath(data.luma),
-                color = Color.White.copy(alpha = 0.55f),
+                color = Color(0xFFEEE9DF).copy(alpha = 0.72f),
                 style = Stroke(width = 1.2.dp.toPx())
             )
         }

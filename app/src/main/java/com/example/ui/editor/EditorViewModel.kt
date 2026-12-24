@@ -184,6 +184,12 @@ class EditorViewModel(
         initialValue = "en"
     )
 
+    val isDarkTheme: StateFlow<Boolean> = preferencesRepository.isDarkThemeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     val cloudflareWorkerUrl: StateFlow<String> = preferencesRepository.cloudflareWorkerUrlFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -231,7 +237,7 @@ class EditorViewModel(
             }
             val savedBlurMatte = withContext(Dispatchers.IO) {
                 asset.editParams.blur.cachedSubjectMaskPath?.let { path ->
-                    if (File(path).exists()) BitmapFactory.decodeFile(path) else null
+                    if (path.contains("_blur_matte_v2") && File(path).exists()) BitmapFactory.decodeFile(path) else null
                 }
             }
             val refinedBlurMatte = withContext(Dispatchers.Default) {
@@ -268,6 +274,9 @@ class EditorViewModel(
             )
             recomputeHistogram(asset.editParams)
             recomputePackedMasks(asset.editParams, immediate = true)
+            if (asset.editParams.blur.isModified && refinedBlurMatte == null && proxy != null) {
+                ensurePortraitBlurMatte(forceRegenerate = true)
+            }
         }
     }
 
@@ -352,7 +361,7 @@ class EditorViewModel(
 
         viewModelScope.launch {
             val savedPath = state.editParams.blur.cachedSubjectMaskPath
-            if (!forceRegenerate && savedPath != null && File(savedPath).exists()) {
+            if (!forceRegenerate && savedPath != null && savedPath.contains("_blur_matte_v2") && File(savedPath).exists()) {
                 val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(savedPath) }
                 if (bmp != null) {
                     val refined = withContext(Dispatchers.Default) {
@@ -784,6 +793,12 @@ class EditorViewModel(
         viewModelScope.launch {
             val next = if (languageCode.value == "en") "bn" else "en"
             preferencesRepository.setLanguage(next)
+        }
+    }
+
+    fun toggleTheme() {
+        viewModelScope.launch {
+            preferencesRepository.setDarkTheme(!isDarkTheme.value)
         }
     }
 

@@ -1,12 +1,12 @@
 package com.example.ui.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -30,39 +30,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Redo
-import androidx.compose.material.icons.automirrored.outlined.RotateLeft
-import androidx.compose.material.icons.automirrored.outlined.RotateRight
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BlurCircular
-import androidx.compose.material.icons.outlined.BlurOn
-import androidx.compose.material.icons.outlined.Camera
 import androidx.compose.material.icons.outlined.Colorize
-import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.Crop
-import androidx.compose.material.icons.outlined.Details
-import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.ShowChart
-import androidx.compose.material.icons.outlined.Style
-import androidx.compose.material.icons.outlined.Transform
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,16 +56,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.model.BlurDebugView
@@ -95,21 +77,25 @@ import com.example.domain.model.MaskToolType
 import com.example.engine.ExposureGLPreview
 import com.example.engine.ExposureGLRenderer
 import com.example.ui.components.CropOverlay
-import com.example.ui.components.ExposureSlider
 import com.example.ui.components.HistogramOverlay
+import com.example.ui.components.RetroAmberButton
+import com.example.ui.components.RetroAppBackground
+import com.example.ui.components.RetroBackIcon
+import com.example.ui.components.RetroButton
+import com.example.ui.components.RetroChip
+import com.example.ui.components.RetroDockItem
+import com.example.ui.components.RetroPanelCard
+import com.example.ui.components.RetroSlider
+import com.example.ui.components.RetroThemeToggleButton
+import com.example.ui.components.RetroUndoIcon
 import com.example.ui.i18n.str
-import com.example.ui.theme.ApertureGold
 import com.example.ui.theme.CoolCyan
 import com.example.ui.theme.GreenTint
-import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.IbmPlexMonoFamily
 import com.example.ui.theme.MagentaTint
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PanelElevated
-import com.example.ui.theme.StudioSurface
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.RetroTheme
 import com.example.ui.theme.WarmHighlight
+import com.example.ui.theme.retroBodyFontFamily
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -119,9 +105,11 @@ fun EditorScreen(
     viewModel: EditorViewModel,
     onBack: () -> Unit
 ) {
+    val c = RetroTheme.colors
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val showHistogram by viewModel.showHistogram.collectAsStateWithLifecycle()
     val languageCode by viewModel.languageCode.collectAsStateWithLifecycle()
+    val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
     val cloudflareWorkerUrl by viewModel.cloudflareWorkerUrl.collectAsStateWithLifecycle()
     val renderer = remember { ExposureGLRenderer() }
 
@@ -142,7 +130,6 @@ fun EditorScreen(
         }
     }
 
-    // Graceful sub-panel Back navigation
     val hasActiveSubMode = uiState.inCurveMode ||
         uiState.colorSubMode != ColorSubMode.MAIN ||
         uiState.inGeometryMode ||
@@ -158,425 +145,425 @@ fun EditorScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ObsidianBg)
-    ) {
-        EditorTopBar(
-            canUndo = uiState.canUndo,
-            canRedo = uiState.canRedo,
-            hasEdits = uiState.editParams.isEdited,
-            showHistogram = showHistogram,
-            languageCode = languageCode,
-            onBack = onBack,
-            onUndo = viewModel::undo,
-            onRedo = viewModel::redo,
-            onResetAll = viewModel::resetAll,
-            onToggleHistogram = viewModel::toggleHistogram,
-            onToggleLanguage = viewModel::toggleLanguage,
-            onShowInfo = { viewModel.setShowExifSheet(true) },
-            onExport = { viewModel.setShowExportSheet(true) }
-        )
-
-        if (uiState.isLoading || uiState.asset == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = ApertureGold)
-            }
-            return@Column
-        }
-
-        val asset = uiState.asset!!
-        val params = uiState.editParams
-        val inCropBoxMode = uiState.primaryTab == PrimaryNavTab.CROP && !uiState.inGeometryMode
-        val inGeometryGridMode = uiState.primaryTab == PrimaryNavTab.CROP && uiState.inGeometryMode
-        val inMaskMode = uiState.primaryTab == PrimaryNavTab.MASKING
-        val maskOverlayIdx = if (inMaskMode && uiState.showMaskOverlay) uiState.selectedMaskIndex else -1
-        val maskNeedsCanvasTouch = inMaskMode && uiState.selectedComponent?.type in setOf(
-            MaskToolType.BRUSH,
-            MaskToolType.LINEAR_GRADIENT,
-            MaskToolType.RADIAL_GRADIENT,
-            MaskToolType.COLOR_RANGE
-        )
-        val blurRefineNeedsCanvasTouch =
-            uiState.primaryTab == PrimaryNavTab.EDIT &&
-                uiState.editSubTab == EditSubTab.BLUR &&
-                uiState.blurRefineActive
-
-        BoxWithConstraints(
+    RetroAppBackground(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+                .fillMaxSize()
+                .statusBarsPadding()
         ) {
-            val isWide = maxWidth >= 700.dp
+            // ===== EXACT RETRO EDITOR TOP BAR: Back, Undo, After/Before, Theme, Export =====
+            RetroEditorTopBar(
+                canUndo = uiState.canUndo,
+                compareBefore = uiState.compareBefore,
+                isDarkTheme = isDarkTheme,
+                onBack = onBack,
+                onUndo = viewModel::undo,
+                onToggleCompare = { viewModel.setCompareBefore(!uiState.compareBefore) },
+                onToggleTheme = viewModel::toggleTheme,
+                onExport = { viewModel.setShowExportSheet(true) }
+            )
 
-            val previewContent: @Composable (Modifier) -> Unit = { boxMod ->
+            if (uiState.isLoading || uiState.asset == null) {
                 Box(
-                    modifier = boxMod
-                        .background(ObsidianBg)
-                        .onSizeChanged { canvasSize = it }
-                        .then(
-                            if (!inCropBoxMode && !uiState.eyedropperActive && !maskNeedsCanvasTouch && !blurRefineNeedsCanvasTouch) {
-                                Modifier
-                                    .pointerInput(Unit) {
-                                        detectTransformGestures { _, pan, zoom, _ ->
-                                            val nextZoom = (zoomScale * zoom).coerceIn(1f, 8f)
-                                            zoomScale = nextZoom
-                                            if (nextZoom <= 1.02f) {
-                                                zoomScale = 1f
-                                                panX = 0f
-                                                panY = 0f
-                                            } else {
-                                                val w = canvasSize.width.toFloat().coerceAtLeast(1f)
-                                                val h = canvasSize.height.toFloat().coerceAtLeast(1f)
-                                                val maxPan = (nextZoom - 1f)
-                                                panX = (panX + (pan.x * 2f / w)).coerceIn(-maxPan, maxPan)
-                                                panY = (panY + (pan.y * 2f / h)).coerceIn(-maxPan, maxPan)
-                                            }
-                                        }
-                                    }
-                                    .pointerInput(Unit) {
-                                        detectTapGestures(
-                                            onDoubleTap = {
-                                                if (zoomScale > 1.1f) {
-                                                    zoomScale = 1f
-                                                    panX = 0f
-                                                    panY = 0f
-                                                } else {
-                                                    zoomScale = 2.4f
-                                                }
-                                            },
-                                            onLongPress = {
-                                                viewModel.setCompareBefore(true)
-                                            },
-                                            onPress = {
-                                                tryAwaitRelease()
-                                                if (uiState.compareBefore) {
-                                                    viewModel.setCompareBefore(false)
-                                                }
-                                            }
-                                        )
-                                    }
-                            } else if (uiState.eyedropperActive) {
-                                Modifier.pointerInput(params, canvasSize) {
-                                    detectTapGestures { tap ->
-                                        val w = canvasSize.width.toFloat().coerceAtLeast(1f)
-                                        val h = canvasSize.height.toFloat().coerceAtLeast(1f)
-                                        val quad = renderer.computeDisplayedQuadNorm(w, h, params, isCropMode = false)
-                                        val nx = ((tap.x / w) - quad.left) / max(0.01f, quad.right - quad.left)
-                                        val ny = ((tap.y / h) - quad.top) / max(0.01f, quad.bottom - quad.top)
-                                        if (nx in 0f..1f && ny in 0f..1f) {
-                                            viewModel.applyEyedropperAt(nx, ny)
-                                        }
-                                    }
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
                 ) {
-                    ExposureGLPreview(
-                        proxyBitmap = uiState.proxyBitmap,
-                        packedMasks = uiState.packedMasks,
-                        blurMatteBitmap = uiState.blurMatteBitmap,
-                        editParams = params,
-                        blurDebugView = if (uiState.primaryTab == PrimaryNavTab.EDIT && uiState.editSubTab == EditSubTab.BLUR) {
-                            uiState.blurDebugView
-                        } else {
-                            BlurDebugView.FINAL
-                        },
-                        inCropMode = inCropBoxMode,
-                        compareBefore = uiState.compareBefore,
-                        overlayMaskIndex = maskOverlayIdx,
-                        zoomScale = zoomScale,
-                        panX = panX,
-                        panY = panY,
-                        renderer = renderer,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    CircularProgressIndicator(color = c.accentOrange, strokeWidth = 3.dp)
+                }
+                return@Column
+            }
 
-                    if (inMaskMode && uiState.selectedComponent != null) {
-                        val quad = renderer.computeDisplayedQuadNorm(
-                            canvasSize.width.toFloat(),
-                            canvasSize.height.toFloat(),
-                            params,
-                            isCropMode = false,
-                            zoom = zoomScale,
-                            offsetX = panX,
-                            offsetY = panY
-                        )
-                        MaskCanvasOverlay(
-                            component = uiState.selectedComponent,
-                            quadBounds = quad,
-                            brushSize = uiState.brushSize,
-                            brushIsEraser = uiState.brushIsEraser,
-                            viewportToOriented = viewModel::viewportToOrientedImageNorm,
-                            orientedToViewport = viewModel::orientedImageToViewportNorm,
-                            onUpdateComponentLive = viewModel::updateSelectedComponentLive,
-                            onChangeFinished = viewModel::onSliderChangeFinished,
-                            onBrushStart = viewModel::startBrushStroke,
-                            onBrushMove = viewModel::appendBrushPoint,
-                            onBrushEnd = viewModel::endBrushStroke,
-                            onPickColorAt = viewModel::pickColorRangeAt,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+            val asset = uiState.asset!!
+            val params = uiState.editParams
+            val inCropBoxMode = uiState.primaryTab == PrimaryNavTab.CROP && !uiState.inGeometryMode
+            val inGeometryGridMode = uiState.primaryTab == PrimaryNavTab.CROP && uiState.inGeometryMode
+            val inMaskMode = uiState.primaryTab == PrimaryNavTab.MASKING
+            val maskOverlayIdx = if (inMaskMode && uiState.showMaskOverlay) uiState.selectedMaskIndex else -1
+            val maskNeedsCanvasTouch = inMaskMode && uiState.selectedComponent?.type in setOf(
+                MaskToolType.BRUSH,
+                MaskToolType.LINEAR_GRADIENT,
+                MaskToolType.RADIAL_GRADIENT,
+                MaskToolType.COLOR_RANGE
+            )
+            val blurRefineNeedsCanvasTouch =
+                uiState.primaryTab == PrimaryNavTab.EDIT &&
+                    uiState.editSubTab == EditSubTab.BLUR &&
+                    uiState.blurRefineActive
 
-                    if (blurRefineNeedsCanvasTouch) {
-                        val quad = renderer.computeDisplayedQuadNorm(
-                            canvasSize.width.toFloat(),
-                            canvasSize.height.toFloat(),
-                            params,
-                            isCropMode = false,
-                            zoom = zoomScale,
-                            offsetX = panX,
-                            offsetY = panY
-                        )
-                        BlurRefineCanvasOverlay(
-                            quadBounds = quad,
-                            brushSize = uiState.blurRefineBrushSize,
-                            brushMode = uiState.blurRefineBrushMode,
-                            onBrushStart = viewModel::startBlurRefineStroke,
-                            onBrushMove = viewModel::appendBlurRefinePoint,
-                            onBrushEnd = viewModel::endBlurRefineStroke,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                val isWide = maxWidth >= 700.dp
 
-                    if (inCropBoxMode) {
-                        val normRot = ((params.rotationDegrees90 % 360) + 360) % 360
-                        val rotW = if (normRot == 90 || normRot == 270) asset.height.toFloat() else asset.width.toFloat()
-                        val rotH = if (normRot == 90 || normRot == 270) asset.width.toFloat() else asset.height.toFloat()
-                        val quad = renderer.computeDisplayedQuadNorm(
-                            canvasSize.width.toFloat(),
-                            canvasSize.height.toFloat(),
-                            params,
-                            isCropMode = true
-                        )
-                        CropOverlay(
-                            editParams = params,
-                            quadBounds = quad,
-                            rotatedImageAspect = rotW / max(1f, rotH),
-                            onCropChangeLive = viewModel::updateCropRectLive,
-                            onCropChangeFinished = viewModel::onSliderChangeFinished,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-
-                    if (inGeometryGridMode) {
-                        GeometryGridOverlay(modifier = Modifier.fillMaxSize())
-                    }
-
-                    // Before / After compare pill & zoom badge
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                val photoFrameContent: @Composable (Modifier) -> Unit = { frameMod ->
+                    RetroPanelCard(
+                        modifier = frameMod.padding(horizontal = 10.dp, vertical = 4.dp),
+                        cornerRadius = 18.dp
                     ) {
-                        Surface(
-                            onClick = { viewModel.setCompareBefore(!uiState.compareBefore) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (uiState.compareBefore) ApertureGold else ObsidianBg.copy(alpha = 0.72f),
-                            border = BorderStroke(1.dp, if (uiState.compareBefore) ApertureGold else HairlineBorder),
-                            modifier = Modifier.testTag("compare_before_after_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Compare,
-                                    contentDescription = str(R.string.before_after),
-                                    tint = if (uiState.compareBefore) ObsidianBg else TextPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (uiState.compareBefore) str(R.string.before_label) else str(R.string.after_label),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (uiState.compareBefore) ObsidianBg else TextPrimary
-                                )
-                            }
-                        }
-
-                        if (zoomScale > 1.05f && !inCropBoxMode) {
-                            Surface(
-                                onClick = {
-                                    zoomScale = 1f
-                                    panX = 0f
-                                    panY = 0f
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                color = ObsidianBg.copy(alpha = 0.72f),
-                                border = BorderStroke(1.dp, HairlineBorder)
-                            ) {
-                                Text(
-                                    text = "${String.format("%.1f", zoomScale)}×",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ApertureGold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Live RGB + Luminance Histogram
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showHistogram && !inCropBoxMode,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                    ) {
-                        HistogramOverlay(data = uiState.histogram)
-                    }
-
-                    // Eyedropper instruction pill
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = uiState.eyedropperActive,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = ApertureGold,
-                            shadowElevation = 4.dp
-                        ) {
-                            Text(
-                                text = str(R.string.wb_eyedropper_hint),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = ObsidianBg,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-
-                    // Lens Blur AI matte + depth analysis pill
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = uiState.isGeneratingBlurMatte && !uiState.eyedropperActive,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = ObsidianBg.copy(alpha = 0.86f),
-                            border = BorderStroke(1.dp, ApertureGold.copy(alpha = 0.6f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(
-                                    color = ApertureGold,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = str(R.string.blur_detecting_depth),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary
-                                )
-                            }
-                        }
-                    }
-
-                    if (uiState.isDetectingAiMask) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(ObsidianBg.copy(alpha = 0.68f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = ApertureGold)
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = str(R.string.mask_detecting),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextPrimary
+                                .padding(8.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(c.photoBg)
+                                .onSizeChanged { canvasSize = it }
+                                .then(
+                                    if (!inCropBoxMode && !uiState.eyedropperActive && !maskNeedsCanvasTouch && !blurRefineNeedsCanvasTouch) {
+                                        Modifier
+                                            .pointerInput(Unit) {
+                                                detectTransformGestures { _, pan, zoom, _ ->
+                                                    val nextZoom = (zoomScale * zoom).coerceIn(1f, 8f)
+                                                    zoomScale = nextZoom
+                                                    if (nextZoom <= 1.02f) {
+                                                        zoomScale = 1f
+                                                        panX = 0f
+                                                        panY = 0f
+                                                    } else {
+                                                        val w = canvasSize.width.toFloat().coerceAtLeast(1f)
+                                                        val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                                                        val maxPan = (nextZoom - 1f)
+                                                        panX = (panX + (pan.x * 2f / w)).coerceIn(-maxPan, maxPan)
+                                                        panY = (panY + (pan.y * 2f / h)).coerceIn(-maxPan, maxPan)
+                                                    }
+                                                }
+                                            }
+                                            .pointerInput(Unit) {
+                                                detectTapGestures(
+                                                    onDoubleTap = {
+                                                        if (zoomScale > 1.1f) {
+                                                            zoomScale = 1f
+                                                            panX = 0f
+                                                            panY = 0f
+                                                        } else {
+                                                            zoomScale = 2.4f
+                                                        }
+                                                    },
+                                                    onLongPress = { viewModel.setCompareBefore(true) },
+                                                    onPress = {
+                                                        tryAwaitRelease()
+                                                        if (uiState.compareBefore) {
+                                                            viewModel.setCompareBefore(false)
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                    } else if (uiState.eyedropperActive) {
+                                        Modifier.pointerInput(params, canvasSize) {
+                                            detectTapGestures { tap ->
+                                                val w = canvasSize.width.toFloat().coerceAtLeast(1f)
+                                                val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                                                val quad = renderer.computeDisplayedQuadNorm(w, h, params, isCropMode = false)
+                                                val nx = ((tap.x / w) - quad.left) / max(0.01f, quad.right - quad.left)
+                                                val ny = ((tap.y / h) - quad.top) / max(0.01f, quad.bottom - quad.top)
+                                                if (nx in 0f..1f && ny in 0f..1f) {
+                                                    viewModel.applyEyedropperAt(nx, ny)
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
                                 )
+                        ) {
+                            ExposureGLPreview(
+                                proxyBitmap = uiState.proxyBitmap,
+                                packedMasks = uiState.packedMasks,
+                                blurMatteBitmap = uiState.blurMatteBitmap,
+                                editParams = params,
+                                blurDebugView = if (uiState.primaryTab == PrimaryNavTab.EDIT && uiState.editSubTab == EditSubTab.BLUR) {
+                                    uiState.blurDebugView
+                                } else {
+                                    BlurDebugView.FINAL
+                                },
+                                inCropMode = inCropBoxMode,
+                                compareBefore = uiState.compareBefore,
+                                overlayMaskIndex = maskOverlayIdx,
+                                zoomScale = zoomScale,
+                                panX = panX,
+                                panY = panY,
+                                renderer = renderer,
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            if (inMaskMode && uiState.selectedComponent != null) {
+                                val quad = renderer.computeDisplayedQuadNorm(
+                                    canvasSize.width.toFloat(),
+                                    canvasSize.height.toFloat(),
+                                    params,
+                                    isCropMode = false,
+                                    zoom = zoomScale,
+                                    offsetX = panX,
+                                    offsetY = panY
+                                )
+                                MaskCanvasOverlay(
+                                    component = uiState.selectedComponent,
+                                    quadBounds = quad,
+                                    brushSize = uiState.brushSize,
+                                    brushIsEraser = uiState.brushIsEraser,
+                                    viewportToOriented = viewModel::viewportToOrientedImageNorm,
+                                    orientedToViewport = viewModel::orientedImageToViewportNorm,
+                                    onUpdateComponentLive = viewModel::updateSelectedComponentLive,
+                                    onChangeFinished = viewModel::onSliderChangeFinished,
+                                    onBrushStart = viewModel::startBrushStroke,
+                                    onBrushMove = viewModel::appendBrushPoint,
+                                    onBrushEnd = viewModel::endBrushStroke,
+                                    onPickColorAt = viewModel::pickColorRangeAt,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            if (blurRefineNeedsCanvasTouch) {
+                                val quad = renderer.computeDisplayedQuadNorm(
+                                    canvasSize.width.toFloat(),
+                                    canvasSize.height.toFloat(),
+                                    params,
+                                    isCropMode = false,
+                                    zoom = zoomScale,
+                                    offsetX = panX,
+                                    offsetY = panY
+                                )
+                                BlurRefineCanvasOverlay(
+                                    quadBounds = quad,
+                                    brushSize = uiState.blurRefineBrushSize,
+                                    brushMode = uiState.blurRefineBrushMode,
+                                    onBrushStart = viewModel::startBlurRefineStroke,
+                                    onBrushMove = viewModel::appendBlurRefinePoint,
+                                    onBrushEnd = viewModel::endBlurRefineStroke,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            if (inCropBoxMode) {
+                                val normRot = ((params.rotationDegrees90 % 360) + 360) % 360
+                                val rotW = if (normRot == 90 || normRot == 270) asset.height.toFloat() else asset.width.toFloat()
+                                val rotH = if (normRot == 90 || normRot == 270) asset.width.toFloat() else asset.height.toFloat()
+                                val quad = renderer.computeDisplayedQuadNorm(
+                                    canvasSize.width.toFloat(),
+                                    canvasSize.height.toFloat(),
+                                    params,
+                                    isCropMode = true
+                                )
+                                CropOverlay(
+                                    editParams = params,
+                                    quadBounds = quad,
+                                    rotatedImageAspect = rotW / max(1f, rotH),
+                                    onCropChangeLive = viewModel::updateCropRectLive,
+                                    onCropChangeFinished = viewModel::onSliderChangeFinished,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            if (inGeometryGridMode) {
+                                GeometryGridOverlay(modifier = Modifier.fillMaxSize())
+                            }
+
+                            // Zoom reset badge
+                            if (zoomScale > 1.05f && !inCropBoxMode) {
+                                RetroButton(
+                                    onClick = {
+                                        zoomScale = 1f
+                                        panX = 0f
+                                        panY = 0f
+                                    },
+                                    minHeight = 32.dp,
+                                    cornerRadius = 8.dp,
+                                    edgeDepth = 2.dp,
+                                    contentPaddingHorizontal = 9.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(8.dp)
+                                ) {
+                                    Text(
+                                        text = "${String.format("%.1f", zoomScale)}×",
+                                        fontFamily = IbmPlexMonoFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
+                                        color = c.accentOrange
+                                    )
+                                }
+                            }
+
+                            // Live RGB + Luminance Histogram
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showHistogram && !inCropBoxMode,
+                                enter = fadeIn(),
+                                exit = fadeOut(),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                            ) {
+                                HistogramOverlay(data = uiState.histogram)
+                            }
+
+                            // Eyedropper hint
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = uiState.eyedropperActive,
+                                enter = fadeIn(),
+                                exit = fadeOut(),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(c.goldTop)
+                                        .border(1.dp, c.goldEdge, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = str(R.string.wb_eyedropper_hint),
+                                        fontFamily = retroBodyFontFamily(),
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 11.sp,
+                                        color = c.goldInk
+                                    )
+                                }
+                            }
+
+                            // Depth / Blur analysis pill
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = uiState.isGeneratingBlurMatte && !uiState.eyedropperActive,
+                                enter = fadeIn(),
+                                exit = fadeOut(),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(c.photoBg.copy(alpha = 0.88f))
+                                        .border(1.dp, c.accentLed.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = c.accentLed,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = str(R.string.blur_detecting_depth),
+                                        fontFamily = retroBodyFontFamily(),
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 10.sp,
+                                        color = Color(0xFFEEE9DF)
+                                    )
+                                }
+                            }
+
+                            if (uiState.isDetectingAiMask) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(c.photoBg.copy(alpha = 0.72f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        CircularProgressIndicator(color = c.accentLed, strokeWidth = 3.dp)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = str(R.string.mask_detecting),
+                                            fontFamily = retroBodyFontFamily(),
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = Color(0xFFEEE9DF)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (isWide) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    previewContent(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                    Column(
-                        modifier = Modifier
-                            .width(360.dp)
-                            .fillMaxHeight()
-                            .background(StudioSurface)
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            ToolPanelContent(uiState = uiState, params = params, viewModel = viewModel)
+                val controlsPanelContent: @Composable (Modifier) -> Unit = { panelMod ->
+                    Column(modifier = panelMod) {
+                        RetroPanelCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            cornerRadius = 18.dp
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Tool chips row when in EDIT mode (exact template order: LIGHT, COLOR, BLUR, EFFECTS, DETAIL, OPTICS + AUTO, PROFILES)
+                                if (uiState.primaryTab == PrimaryNavTab.EDIT) {
+                                    RetroEditToolChipsRow(
+                                        selected = uiState.editSubTab,
+                                        onSelect = viewModel::selectEditSubTab
+                                    )
+                                }
+
+                                // Preserved secondary utility actions (Redo, Reset All, Histogram, Info, Language)
+                                RetroEditorUtilityStrip(
+                                    canRedo = uiState.canRedo,
+                                    hasEdits = uiState.editParams.isEdited,
+                                    showHistogram = showHistogram,
+                                    languageCode = languageCode,
+                                    onRedo = viewModel::redo,
+                                    onResetAll = viewModel::resetAll,
+                                    onToggleHistogram = viewModel::toggleHistogram,
+                                    onShowInfo = { viewModel.setShowExifSheet(true) },
+                                    onToggleLanguage = viewModel::toggleLanguage
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                ) {
+                                    ToolPanelContent(
+                                        uiState = uiState,
+                                        params = params,
+                                        viewModel = viewModel
+                                    )
+                                }
+                            }
                         }
-                        if (uiState.primaryTab == PrimaryNavTab.EDIT) {
-                            EditSecondaryStrip(
-                                selected = uiState.editSubTab,
-                                onSelect = viewModel::selectEditSubTab
-                            )
-                        }
-                        EditorBottomBar(
+
+                        RetroEditorBottomDock(
                             activeTab = uiState.primaryTab,
                             onSelectTab = viewModel::selectPrimaryTab
                         )
                     }
                 }
-            } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    previewContent(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                    Surface(
-                        color = StudioSurface,
-                        tonalElevation = 2.dp
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            HorizontalDivider(color = HairlineBorder)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(238.dp)
-                            ) {
-                                ToolPanelContent(uiState = uiState, params = params, viewModel = viewModel)
-                            }
-                            if (uiState.primaryTab == PrimaryNavTab.EDIT) {
-                                HorizontalDivider(color = HairlineBorder)
-                                EditSecondaryStrip(
-                                    selected = uiState.editSubTab,
-                                    onSelect = viewModel::selectEditSubTab
-                                )
-                            }
-                            HorizontalDivider(color = HairlineBorder)
-                            EditorBottomBar(
-                                activeTab = uiState.primaryTab,
-                                onSelectTab = viewModel::selectPrimaryTab
-                            )
-                        }
+
+                if (isWide) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        photoFrameContent(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                        controlsPanelContent(
+                            Modifier
+                                .width(380.dp)
+                                .fillMaxHeight()
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        photoFrameContent(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                        controlsPanelContent(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(352.dp)
+                        )
                     }
                 }
             }
@@ -628,94 +615,220 @@ fun EditorScreen(
 }
 
 @Composable
-private fun EditorTopBar(
+private fun RetroEditorTopBar(
     canUndo: Boolean,
+    compareBefore: Boolean,
+    isDarkTheme: Boolean,
+    onBack: () -> Unit,
+    onUndo: () -> Unit,
+    onToggleCompare: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onExport: () -> Unit
+) {
+    val c = RetroTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        RetroButton(
+            onClick = onBack,
+            minHeight = 40.dp,
+            cornerRadius = 10.dp,
+            edgeDepth = 3.dp,
+            contentPaddingHorizontal = 10.dp,
+            testTag = "editor_back_button",
+            contentDescription = str(R.string.back_to_library)
+        ) {
+            RetroBackIcon(color = c.ink, size = 18.dp)
+        }
+
+        RetroButton(
+            onClick = onUndo,
+            enabled = canUndo,
+            minHeight = 40.dp,
+            cornerRadius = 10.dp,
+            edgeDepth = 3.dp,
+            contentPaddingHorizontal = 10.dp,
+            testTag = "editor_undo_button",
+            contentDescription = str(R.string.undo)
+        ) {
+            RetroUndoIcon(color = if (canUndo) c.ink else c.muted.copy(alpha = 0.5f), size = 18.dp)
+        }
+
+        RetroButton(
+            onClick = onToggleCompare,
+            minHeight = 40.dp,
+            cornerRadius = 10.dp,
+            edgeDepth = 3.dp,
+            topColor = if (compareBefore) c.goldTop else null,
+            bottomColor = if (compareBefore) c.goldBottom else null,
+            edgeColor = if (compareBefore) c.goldEdge else null,
+            contentPaddingHorizontal = 10.dp,
+            testTag = "compare_before_after_button"
+        ) {
+            Text(
+                text = if (compareBefore) str(R.string.before_label) else str(R.string.after_label),
+                fontFamily = retroBodyFontFamily(),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                letterSpacing = 0.7.sp,
+                color = if (compareBefore) c.goldInk else c.ink,
+                maxLines = 1
+            )
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        RetroThemeToggleButton(
+            isDark = isDarkTheme,
+            onToggle = onToggleTheme,
+            compact = true,
+            testTag = "editor_theme_toggle"
+        )
+
+        RetroAmberButton(
+            onClick = onExport,
+            minHeight = 40.dp,
+            cornerRadius = 10.dp,
+            contentPaddingHorizontal = 12.dp,
+            testTag = "editor_export_button"
+        ) {
+            Text(
+                text = str(R.string.export_action).uppercase(),
+                fontFamily = retroBodyFontFamily(),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                letterSpacing = 0.7.sp,
+                color = c.amberInk,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun RetroEditToolChipsRow(
+    selected: EditSubTab,
+    onSelect: (EditSubTab) -> Unit
+) {
+    // Exact template tool order first, then existing Auto & Profiles
+    val items = listOf(
+        EditSubTab.LIGHT to str(R.string.tool_light),
+        EditSubTab.COLOR to str(R.string.tool_color),
+        EditSubTab.BLUR to str(R.string.tool_blur),
+        EditSubTab.EFFECTS to str(R.string.tool_effects),
+        EditSubTab.DETAIL to str(R.string.tool_detail),
+        EditSubTab.OPTICS to str(R.string.tool_optics),
+        EditSubTab.AUTO to str(R.string.tool_auto),
+        EditSubTab.PROFILES to str(R.string.tool_profiles)
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { (tab, label) ->
+            RetroChip(
+                label = label,
+                selected = selected == tab && tab != EditSubTab.AUTO,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
+                horizontalPadding = 11.dp,
+                testTag = "subtab_${tab.name.lowercase()}",
+                onClick = { onSelect(tab) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun RetroEditorUtilityStrip(
     canRedo: Boolean,
     hasEdits: Boolean,
     showHistogram: Boolean,
     languageCode: String,
-    onBack: () -> Unit,
-    onUndo: () -> Unit,
     onRedo: () -> Unit,
     onResetAll: () -> Unit,
     onToggleHistogram: () -> Unit,
-    onToggleLanguage: () -> Unit,
     onShowInfo: () -> Unit,
-    onExport: () -> Unit
+    onToggleLanguage: () -> Unit
 ) {
-    Surface(color = StudioSurface) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.testTag("editor_back_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = str(R.string.back_to_library), tint = TextPrimary)
-                }
-                IconButton(
-                    onClick = onUndo,
-                    enabled = canUndo,
-                    modifier = Modifier.testTag("editor_undo_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = str(R.string.undo), tint = if (canUndo) TextPrimary else TextMuted)
-                }
-                IconButton(
-                    onClick = onRedo,
-                    enabled = canRedo,
-                    modifier = Modifier.testTag("editor_redo_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = str(R.string.redo), tint = if (canRedo) TextPrimary else TextMuted)
-                }
-                if (hasEdits) {
-                    IconButton(
-                        onClick = onResetAll,
-                        modifier = Modifier.testTag("action_reset_all")
-                    ) {
-                        Icon(Icons.Outlined.RestartAlt, contentDescription = str(R.string.reset_all), tint = TextSecondary)
-                    }
-                }
+    val c = RetroTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(c.inset)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onRedo,
+                enabled = canRedo,
+                modifier = Modifier.testTag("editor_redo_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.Redo,
+                    contentDescription = str(R.string.redo),
+                    tint = if (canRedo) c.ink else c.muted.copy(alpha = 0.45f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (hasEdits) {
                 IconButton(
-                    onClick = onToggleHistogram,
-                    modifier = Modifier.testTag("editor_histogram_toggle")
+                    onClick = onResetAll,
+                    modifier = Modifier.testTag("action_reset_all")
                 ) {
-                    Icon(Icons.Outlined.BarChart, contentDescription = str(R.string.histogram), tint = if (showHistogram) ApertureGold else TextSecondary)
-                }
-                IconButton(
-                    onClick = onShowInfo,
-                    modifier = Modifier.testTag("editor_info_button")
-                ) {
-                    Icon(Icons.Outlined.Info, contentDescription = str(R.string.photo_info), tint = TextPrimary)
-                }
-                IconButton(
-                    onClick = onToggleLanguage,
-                    modifier = Modifier.testTag("editor_language_button")
-                ) {
-                    Icon(Icons.Outlined.Translate, contentDescription = if (languageCode == "en") "বাংলা" else "English", tint = TextSecondary)
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                Surface(
-                    onClick = onExport,
-                    shape = RoundedCornerShape(10.dp),
-                    color = ApertureGold,
-                    modifier = Modifier.testTag("editor_export_button")
-                ) {
-                    Text(
-                        text = str(R.string.export_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ObsidianBg,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    Icon(
+                        imageVector = Icons.Outlined.RestartAlt,
+                        contentDescription = str(R.string.reset_all),
+                        tint = c.accentOrange,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onToggleHistogram,
+                modifier = Modifier.testTag("editor_histogram_toggle")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.BarChart,
+                    contentDescription = str(R.string.histogram),
+                    tint = if (showHistogram) c.accentOrange else c.muted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = onShowInfo,
+                modifier = Modifier.testTag("editor_info_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = str(R.string.photo_info),
+                    tint = c.ink,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(
+                onClick = onToggleLanguage,
+                modifier = Modifier.testTag("editor_language_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Translate,
+                    contentDescription = if (languageCode == "en") "বাংলা" else "English",
+                    tint = c.muted,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -765,7 +878,7 @@ private fun ToolPanelContent(
                     if (uiState.inCurveMode) {
                         ToneCurveEditor(
                             curve = params.toneCurve,
-                            onUpdateCurveLive = { c -> viewModel.onSliderLiveChange { it.copy(toneCurve = c) } },
+                            onUpdateCurveLive = { cv -> viewModel.onSliderLiveChange { it.copy(toneCurve = cv) } },
                             onChangeFinished = viewModel::onSliderChangeFinished,
                             onResetCurve = viewModel::resetCurve,
                             onDone = { viewModel.setInCurveMode(false) }
@@ -856,7 +969,16 @@ private fun ToolPanelContent(
                 }
                 EditSubTab.OPTICS -> {
                     OpticsPanel(
+                        geometry = params.geometry,
+                        effects = params.effects,
                         optics = params.optics,
+                        onUpdateDistortionLive = { d ->
+                            viewModel.onSliderLiveChange { it.copy(geometry = it.geometry.copy(distortion = d)) }
+                        },
+                        onUpdateVignetteLive = { v ->
+                            viewModel.onSliderLiveChange { it.copy(effects = it.effects.copy(vignetteAmount = v)) }
+                        },
+                        onChangeFinished = viewModel::onSliderChangeFinished,
                         onToggleRemoveCa = {
                             viewModel.commitImmediateChange {
                                 it.copy(optics = it.optics.copy(removeChromaticAberration = !it.optics.removeChromaticAberration))
@@ -888,53 +1010,14 @@ private fun LightToolPanel(
     onOpenCurve: () -> Unit,
     viewModel: EditorViewModel
 ) {
+    val c = RetroTheme.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = onOpenCurve,
-                shape = RoundedCornerShape(10.dp),
-                color = if (params.toneCurve.isModified) ApertureGold.copy(alpha = 0.20f) else PanelElevated,
-                border = BorderStroke(1.dp, if (params.toneCurve.isModified) ApertureGold else HairlineBorder),
-                modifier = Modifier.testTag("btn_open_curve")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ShowChart,
-                        contentDescription = str(R.string.btn_curve),
-                        tint = if (params.toneCurve.isModified) ApertureGold else TextPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = str(R.string.btn_curve),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (params.toneCurve.isModified) ApertureGold else TextPrimary
-                    )
-                }
-            }
-
-            if (params.hasLightEdits) {
-                TextButton(onClick = viewModel::resetLight) {
-                    Text(str(R.string.reset_light), color = ApertureGold)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_exposure),
             value = params.exposure,
             valueRange = -5f..5f,
@@ -943,7 +1026,7 @@ private fun LightToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_exposure"
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_contrast),
             value = params.contrast,
             valueRange = -100f..100f,
@@ -952,7 +1035,7 @@ private fun LightToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_contrast"
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_highlights),
             value = params.highlights,
             valueRange = -100f..100f,
@@ -961,7 +1044,7 @@ private fun LightToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_highlights"
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_shadows),
             value = params.shadows,
             valueRange = -100f..100f,
@@ -970,7 +1053,7 @@ private fun LightToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_shadows"
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_whites),
             value = params.whites,
             valueRange = -100f..100f,
@@ -979,7 +1062,7 @@ private fun LightToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_whites"
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_blacks),
             value = params.blacks,
             valueRange = -100f..100f,
@@ -988,6 +1071,40 @@ private fun LightToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_blacks"
         )
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RetroChip(
+                label = str(R.string.btn_curve),
+                selected = params.toneCurve.isModified,
+                minHeight = 38.dp,
+                testTag = "btn_open_curve",
+                onClick = onOpenCurve,
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Outlined.ShowChart,
+                        contentDescription = null,
+                        tint = if (params.toneCurve.isModified) c.goldInk else c.ink,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            )
+            if (params.hasLightEdits) {
+                TextButton(onClick = viewModel::resetLight) {
+                    Text(
+                        text = str(R.string.reset_light).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = c.accentOrange
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -999,87 +1116,14 @@ private fun ColorToolPanel(
     onOpenGrading: () -> Unit,
     viewModel: EditorViewModel
 ) {
+    val c = RetroTheme.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
-        // Video order top row inside Color: B&W, Grading, Mix, Eyedropper
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = { viewModel.commitImmediateChange { it.copy(isBlackAndWhite = !it.isBlackAndWhite) } },
-                shape = RoundedCornerShape(10.dp),
-                color = if (params.isBlackAndWhite) ApertureGold else PanelElevated,
-                border = BorderStroke(1.dp, if (params.isBlackAndWhite) ApertureGold else HairlineBorder)
-            ) {
-                Text(
-                    text = str(R.string.btn_bw),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (params.isBlackAndWhite) ObsidianBg else TextPrimary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                )
-            }
-
-            Surface(
-                onClick = onOpenGrading,
-                shape = RoundedCornerShape(10.dp),
-                color = if (params.colorGrading.isModified) ApertureGold.copy(alpha = 0.20f) else PanelElevated,
-                border = BorderStroke(1.dp, if (params.colorGrading.isModified) ApertureGold else HairlineBorder)
-            ) {
-                Text(
-                    text = str(R.string.btn_grading),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (params.colorGrading.isModified) ApertureGold else TextPrimary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                )
-            }
-
-            Surface(
-                onClick = onOpenMix,
-                shape = RoundedCornerShape(10.dp),
-                color = if (params.colorMix.isModified) ApertureGold.copy(alpha = 0.20f) else PanelElevated,
-                border = BorderStroke(1.dp, if (params.colorMix.isModified) ApertureGold else HairlineBorder)
-            ) {
-                Text(
-                    text = str(R.string.btn_mix),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (params.colorMix.isModified) ApertureGold else TextPrimary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                )
-            }
-
-            Surface(
-                onClick = viewModel::toggleEyedropper,
-                shape = RoundedCornerShape(10.dp),
-                color = if (eyedropperActive) ApertureGold else PanelElevated,
-                border = BorderStroke(1.dp, if (eyedropperActive) ApertureGold else HairlineBorder),
-                modifier = Modifier.testTag("wb_eyedropper_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Colorize,
-                    contentDescription = str(R.string.wb_eyedropper),
-                    tint = if (eyedropperActive) ObsidianBg else TextPrimary,
-                    modifier = Modifier.padding(10.dp).size(18.dp)
-                )
-            }
-
-            if (params.hasColorEdits) {
-                TextButton(onClick = viewModel::resetColor) {
-                    Text(str(R.string.reset_color), color = ApertureGold)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_temp),
             value = params.temperature,
             valueRange = -100f..100f,
@@ -1089,7 +1133,7 @@ private fun ColorToolPanel(
             trackColors = listOf(CoolCyan, Color(0xFF9CA3AF), WarmHighlight),
             testTag = "slider_temperature"
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_tint),
             value = params.tint,
             valueRange = -100f..100f,
@@ -1099,7 +1143,7 @@ private fun ColorToolPanel(
             trackColors = listOf(GreenTint, Color(0xFF9CA3AF), MagentaTint),
             testTag = "slider_tint"
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_vibrance),
             value = params.vibrance,
             valueRange = -100f..100f,
@@ -1108,7 +1152,7 @@ private fun ColorToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_vibrance"
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.param_saturation),
             value = params.saturation,
             valueRange = -100f..100f,
@@ -1117,6 +1161,64 @@ private fun ColorToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_saturation"
         )
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RetroChip(
+                label = str(R.string.btn_bw),
+                selected = params.isBlackAndWhite,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
+                onClick = { viewModel.commitImmediateChange { it.copy(isBlackAndWhite = !it.isBlackAndWhite) } }
+            )
+            RetroChip(
+                label = str(R.string.btn_grading),
+                selected = params.colorGrading.isModified,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
+                onClick = onOpenGrading
+            )
+            RetroChip(
+                label = str(R.string.btn_mix),
+                selected = params.colorMix.isModified,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
+                onClick = onOpenMix
+            )
+            RetroChip(
+                label = "WB",
+                selected = eyedropperActive,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
+                testTag = "wb_eyedropper_button",
+                onClick = viewModel::toggleEyedropper,
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Outlined.Colorize,
+                        contentDescription = str(R.string.wb_eyedropper),
+                        tint = if (eyedropperActive) c.goldInk else c.ink,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            )
+            if (params.hasColorEdits) {
+                TextButton(onClick = viewModel::resetColor) {
+                    Text(
+                        text = str(R.string.reset_color).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = c.accentOrange
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1127,13 +1229,15 @@ private fun CropToolPanel(
     onOpenGeometry: () -> Unit,
     viewModel: EditorViewModel
 ) {
+    val c = RetroTheme.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Auto geometry + Geometry buttons + Rotate/Flip actions
+        // Exact template Crop action row: AUTO GEOMETRY, ⟲ 90°, ⟳ 90°, FLIP (+ existing Flip V / Geometry / Reset)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1141,59 +1245,102 @@ private fun CropToolPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
+            RetroAmberButton(
                 onClick = onAutoGeometry,
-                shape = RoundedCornerShape(10.dp),
-                color = PanelElevated,
-                border = BorderStroke(1.dp, HairlineBorder)
+                minHeight = 40.dp,
+                contentPaddingHorizontal = 12.dp,
+                testTag = "crop_auto_geometry_btn"
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, tint = ApertureGold, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(str(R.string.crop_auto_geometry), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                }
+                Text(
+                    text = str(R.string.crop_auto_geometry).uppercase(),
+                    fontFamily = retroBodyFontFamily(),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.6.sp,
+                    color = c.amberInk
+                )
             }
-
-            Surface(
-                onClick = onOpenGeometry,
-                shape = RoundedCornerShape(10.dp),
-                color = if (params.geometry.isModified) ApertureGold.copy(alpha = 0.20f) else PanelElevated,
-                border = BorderStroke(1.dp, if (params.geometry.isModified) ApertureGold else HairlineBorder),
-                modifier = Modifier.testTag("btn_open_geometry")
+            RetroButton(
+                onClick = viewModel::rotateLeft90,
+                minHeight = 40.dp,
+                contentPaddingHorizontal = 12.dp,
+                contentDescription = str(R.string.crop_rotate_left)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Outlined.Transform, contentDescription = null, tint = ApertureGold, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(str(R.string.geometry_title), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                }
+                Text("⟲ 90°", fontFamily = IbmPlexMonoFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = c.ink)
             }
-
-            IconButton(onClick = viewModel::rotateLeft90) {
-                Icon(Icons.AutoMirrored.Outlined.RotateLeft, contentDescription = str(R.string.crop_rotate_left), tint = TextPrimary)
+            RetroButton(
+                onClick = viewModel::rotateRight90,
+                minHeight = 40.dp,
+                contentPaddingHorizontal = 12.dp,
+                contentDescription = str(R.string.crop_rotate_right)
+            ) {
+                Text("⟳ 90°", fontFamily = IbmPlexMonoFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = c.ink)
             }
-            IconButton(onClick = viewModel::rotateRight90) {
-                Icon(Icons.AutoMirrored.Outlined.RotateRight, contentDescription = str(R.string.crop_rotate_right), tint = TextPrimary)
-            }
-            IconButton(onClick = viewModel::flipHorizontal) {
-                Icon(Icons.Outlined.Flip, contentDescription = str(R.string.crop_flip_h), tint = if (params.flipHorizontal) ApertureGold else TextPrimary)
-            }
-            IconButton(onClick = viewModel::flipVertical) {
-                Icon(Icons.Outlined.Refresh, contentDescription = str(R.string.crop_flip_v), tint = if (params.flipVertical) ApertureGold else TextPrimary)
-            }
+            RetroChip(
+                label = "FLIP",
+                selected = params.flipHorizontal,
+                minHeight = 40.dp,
+                fontSize = 10.sp,
+                onClick = viewModel::flipHorizontal
+            )
+            RetroChip(
+                label = "FLIP V",
+                selected = params.flipVertical,
+                minHeight = 40.dp,
+                fontSize = 10.sp,
+                onClick = viewModel::flipVertical
+            )
+            RetroChip(
+                label = str(R.string.geometry_title),
+                selected = params.geometry.isModified,
+                minHeight = 40.dp,
+                fontSize = 10.sp,
+                testTag = "btn_open_geometry",
+                onClick = onOpenGeometry
+            )
             if (params.hasCropEdits) {
                 TextButton(onClick = viewModel::resetCrop) {
-                    Text(str(R.string.crop_reset), color = ApertureGold)
+                    Text(
+                        text = str(R.string.crop_reset).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = c.accentOrange
+                    )
                 }
             }
         }
 
-        ExposureSlider(
+        // Aspect ratios: exact 8 from template + existing 2:3 & 9:16
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                CropAspectRatio.ORIGINAL to str(R.string.crop_aspect_original),
+                CropAspectRatio.FREE to str(R.string.crop_aspect_free),
+                CropAspectRatio.SQUARE_1_1 to "1:1",
+                CropAspectRatio.PORTRAIT_4_5 to "4:5",
+                CropAspectRatio.PORTRAIT_3_4 to "3:4",
+                CropAspectRatio.LANDSCAPE_4_3 to "4:3",
+                CropAspectRatio.LANDSCAPE_3_2 to "3:2",
+                CropAspectRatio.LANDSCAPE_16_9 to "16:9",
+                CropAspectRatio.PORTRAIT_2_3 to "2:3",
+                CropAspectRatio.PORTRAIT_9_16 to "9:16"
+            ).forEach { (preset, label) ->
+                RetroChip(
+                    label = label,
+                    selected = params.aspectRatioPreset == preset,
+                    minHeight = 40.dp,
+                    fontSize = 11.sp,
+                    onClick = { viewModel.setAspectRatio(preset) }
+                )
+            }
+        }
+
+        RetroSlider(
             label = str(R.string.crop_straighten),
             value = params.straightenDegrees,
             valueRange = -45f..45f,
@@ -1202,192 +1349,60 @@ private fun CropToolPanel(
             onValueChangeFinished = viewModel::onSliderChangeFinished,
             testTag = "slider_straighten"
         )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val aspectItems = listOf(
-                CropAspectRatio.ORIGINAL to str(R.string.crop_aspect_original),
-                CropAspectRatio.FREE to str(R.string.crop_aspect_free),
-                CropAspectRatio.SQUARE_1_1 to "1:1",
-                CropAspectRatio.PORTRAIT_4_5 to "4:5",
-                CropAspectRatio.PORTRAIT_3_4 to "3:4",
-                CropAspectRatio.LANDSCAPE_4_3 to "4:3",
-                CropAspectRatio.LANDSCAPE_3_2 to "3:2",
-                CropAspectRatio.PORTRAIT_2_3 to "2:3",
-                CropAspectRatio.LANDSCAPE_16_9 to "16:9",
-                CropAspectRatio.PORTRAIT_9_16 to "9:16"
-            )
-            aspectItems.forEach { (preset, label) ->
-                val selected = params.aspectRatioPreset == preset
-                Surface(
-                    onClick = { viewModel.setAspectRatio(preset) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) ApertureGold else PanelElevated,
-                    border = BorderStroke(1.dp, if (selected) ApertureGold else HairlineBorder),
-                    modifier = Modifier.height(44.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) ObsidianBg else TextPrimary
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
 @Composable
-private fun EditSecondaryStrip(
-    selected: EditSubTab,
-    onSelect: (EditSubTab) -> Unit
-) {
-    // Exact left-to-right video order: Auto, Light, Color, Blur, Effects, Detail, Optics, Profiles
-    val items = listOf(
-        Triple(EditSubTab.AUTO, Icons.Outlined.AutoAwesome, str(R.string.tool_auto)),
-        Triple(EditSubTab.LIGHT, Icons.Outlined.WbSunny, str(R.string.tool_light)),
-        Triple(EditSubTab.COLOR, Icons.Outlined.Palette, str(R.string.tool_color)),
-        Triple(EditSubTab.BLUR, Icons.Outlined.BlurOn, str(R.string.tool_blur)),
-        Triple(EditSubTab.EFFECTS, Icons.Outlined.Style, str(R.string.tool_effects)),
-        Triple(EditSubTab.DETAIL, Icons.Outlined.Details, str(R.string.tool_detail)),
-        Triple(EditSubTab.OPTICS, Icons.Outlined.Camera, str(R.string.tool_optics)),
-        Triple(EditSubTab.PROFILES, Icons.Outlined.Layers, str(R.string.tool_profiles))
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(StudioSurface)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEach { (tab, icon, label) ->
-            val isSel = selected == tab && tab != EditSubTab.AUTO
-            val color = if (isSel) ApertureGold else TextSecondary
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .height(48.dp)
-                    .background(
-                        color = if (isSel) ApertureGold.copy(alpha = 0.14f) else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable { onSelect(tab) }
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .testTag("subtab_${tab.name.lowercase()}")
-            ) {
-                Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
-                    ),
-                    color = color
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EditorBottomBar(
+private fun RetroEditorBottomDock(
     activeTab: PrimaryNavTab,
     onSelectTab: (PrimaryNavTab) -> Unit
 ) {
-    // Exact primary bottom bar tabs shown in video: Presets, Crop, Edit, Masking
+    val c = RetroTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(StudioSurface)
+            .background(c.dock)
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BottomToolItem(
-            icon = Icons.Outlined.AutoFixHigh,
+        RetroDockItem(
             label = str(R.string.nav_presets),
             selected = activeTab == PrimaryNavTab.PRESETS,
             onClick = { onSelectTab(PrimaryNavTab.PRESETS) },
-            testTag = "tab_presets"
-        )
-        BottomToolItem(
-            icon = Icons.Outlined.Crop,
+            testTag = "tab_presets",
+            modifier = Modifier.weight(1f)
+        ) { tint ->
+            Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        RetroDockItem(
             label = str(R.string.tool_crop),
             selected = activeTab == PrimaryNavTab.CROP,
             onClick = { onSelectTab(PrimaryNavTab.CROP) },
-            testTag = "tab_crop"
-        )
-        BottomToolItem(
-            icon = Icons.Outlined.Tune,
+            testTag = "tab_crop",
+            modifier = Modifier.weight(1f)
+        ) { tint ->
+            Icon(Icons.Outlined.Crop, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        RetroDockItem(
             label = str(R.string.nav_edit),
             selected = activeTab == PrimaryNavTab.EDIT,
             onClick = { onSelectTab(PrimaryNavTab.EDIT) },
-            testTag = "tab_edit"
-        )
-        BottomToolItem(
-            icon = Icons.Outlined.BlurCircular,
-            label = str(R.string.tool_masking),
+            testTag = "tab_edit",
+            modifier = Modifier.weight(1f)
+        ) { tint ->
+            Icon(Icons.Outlined.Tune, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        RetroDockItem(
+            label = "MASK",
             selected = activeTab == PrimaryNavTab.MASKING,
             onClick = { onSelectTab(PrimaryNavTab.MASKING) },
-            testTag = "tab_masking"
-        )
-    }
-}
-
-@Composable
-private fun BottomToolItem(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val contentColor = when {
-        !enabled -> TextMuted
-        selected -> ApertureGold
-        else -> TextSecondary
-    }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .height(52.dp)
-            .background(
-                color = if (selected) ApertureGold.copy(alpha = 0.14f) else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag(testTag)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-            ),
-            color = contentColor
-        )
+            testTag = "tab_masking",
+            modifier = Modifier.weight(1f)
+        ) { tint ->
+            Icon(Icons.Outlined.BlurCircular, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -1458,7 +1473,7 @@ private fun BlurRefineCanvasOverlay(
         val imgH = (quadBounds.bottom - quadBounds.top) * size.height
         val radiusPx = (brushSize * min(imgW, imgH)).coerceAtLeast(10f)
         val ringColor = when (brushMode) {
-            BlurRefineBrushMode.ADD -> ApertureGold
+            BlurRefineBrushMode.ADD -> Color(0xFFF5901E)
             BlurRefineBrushMode.ERASE -> Color.White
             BlurRefineBrushMode.FEATHER -> CoolCyan
         }

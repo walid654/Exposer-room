@@ -37,6 +37,12 @@ class LibraryViewModel(
         initialValue = "en"
     )
 
+    val isDarkTheme: StateFlow<Boolean> = preferencesRepository.isDarkThemeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
@@ -90,6 +96,12 @@ class LibraryViewModel(
     fun setLanguage(code: String) {
         viewModelScope.launch {
             preferencesRepository.setLanguage(code)
+        }
+    }
+
+    fun toggleTheme() {
+        viewModelScope.launch {
+            preferencesRepository.setDarkTheme(!isDarkTheme.value)
         }
     }
 

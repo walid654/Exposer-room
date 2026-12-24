@@ -19,12 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,19 +39,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.ColorGradingParams
 import com.example.domain.model.ColorMixParams
 import com.example.domain.model.ColorWheelValue
-import com.example.domain.model.HslBand
-import com.example.ui.components.ExposureSlider
+import com.example.ui.components.RetroAmberButton
+import com.example.ui.components.RetroChip
+import com.example.ui.components.RetroSlider
 import com.example.ui.i18n.str
-import com.example.ui.theme.ApertureGold
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PanelElevated
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.RetroTheme
+import com.example.ui.theme.retroBodyFontFamily
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -61,14 +58,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val HslBandColors = listOf(
-    Color(0xFFE53935), // Red
-    Color(0xFFFB8C00), // Orange
-    Color(0xFFFDD835), // Yellow
-    Color(0xFF43A047), // Green
-    Color(0xFF00ACC1), // Aqua
-    Color(0xFF1E88E5), // Blue
-    Color(0xFF8E24AA), // Purple
-    Color(0xFFD81B60)  // Magenta
+    Color(0xFFE53935),
+    Color(0xFFFB8C00),
+    Color(0xFFFDD835),
+    Color(0xFF43A047),
+    Color(0xFF00ACC1),
+    Color(0xFF1E88E5),
+    Color(0xFF8E24AA),
+    Color(0xFFD81B60)
 )
 
 @Composable
@@ -79,6 +76,7 @@ fun ColorMixPanel(
     onResetMix: () -> Unit,
     onDone: () -> Unit
 ) {
+    val c = RetroTheme.colors
     var selectedBandIdx by remember { mutableIntStateOf(0) }
     val band = colorMix.bandAt(selectedBandIdx)
     val bandColor = HslBandColors[selectedBandIdx]
@@ -87,7 +85,7 @@ fun ColorMixPanel(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -95,26 +93,36 @@ fun ColorMixPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = str(R.string.mix_title),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
+                text = str(R.string.mix_title).uppercase(),
+                fontFamily = retroBodyFontFamily(),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                letterSpacing = 1.sp,
+                color = c.ink
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (colorMix.isModified) {
                     TextButton(onClick = onResetMix) {
-                        Text(str(R.string.reset_action), color = TextSecondary)
+                        Text(
+                            text = str(R.string.reset_action).uppercase(),
+                            fontFamily = retroBodyFontFamily(),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = c.accentOrange
+                        )
                     }
                 }
-                Surface(
+                RetroAmberButton(
                     onClick = onDone,
-                    shape = RoundedCornerShape(10.dp),
-                    color = ApertureGold
+                    minHeight = 36.dp,
+                    contentPaddingHorizontal = 14.dp
                 ) {
                     Text(
-                        text = str(R.string.done),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ObsidianBg,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        text = str(R.string.done).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = c.amberInk
                     )
                 }
             }
@@ -122,12 +130,11 @@ fun ColorMixPanel(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // 8 Hue Circles (Red .. Magenta)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             HslBandColors.forEachIndexed { idx, col ->
@@ -136,14 +143,17 @@ fun ColorMixPanel(
                 Surface(
                     onClick = { selectedBandIdx = idx },
                     shape = CircleShape,
-                    color = Color.Transparent,
-                    border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, if (isSelected) Color.White else HairlineBorder),
-                    modifier = Modifier.size(38.dp)
+                    color = if (isSelected) c.goldTop else c.inset,
+                    border = BorderStroke(
+                        if (isSelected) 2.dp else 1.dp,
+                        if (isSelected) c.accentOrange else c.edge
+                    ),
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp)) {
                         Box(
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(24.dp)
                                 .background(col, CircleShape)
                         )
                         if (isBandModified) {
@@ -161,7 +171,7 @@ fun ColorMixPanel(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.mix_hue),
             value = band.hue,
             valueRange = -100f..100f,
@@ -169,7 +179,7 @@ fun ColorMixPanel(
             onValueChange = { v -> onUpdateMixLive(colorMix.updateAt(selectedBandIdx, band.copy(hue = v))) },
             onValueChangeFinished = onChangeFinished
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.mix_saturation),
             value = band.saturation,
             valueRange = -100f..100f,
@@ -178,7 +188,7 @@ fun ColorMixPanel(
             onValueChange = { v -> onUpdateMixLive(colorMix.updateAt(selectedBandIdx, band.copy(saturation = v))) },
             onValueChangeFinished = onChangeFinished
         )
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.mix_luminance),
             value = band.luminance,
             valueRange = -100f..100f,
@@ -198,7 +208,8 @@ fun ColorGradingPanel(
     onResetGrading: () -> Unit,
     onDone: () -> Unit
 ) {
-    var wheelIdx by remember { mutableIntStateOf(0) } // 0=Shadows, 1=Midtones, 2=Highlights, 3=Global
+    val c = RetroTheme.colors
+    var wheelIdx by remember { mutableIntStateOf(0) }
     val activeWheel = when (wheelIdx) {
         0 -> grading.shadows
         1 -> grading.midtones
@@ -224,7 +235,7 @@ fun ColorGradingPanel(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -232,37 +243,48 @@ fun ColorGradingPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = str(R.string.btn_grading),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
+                text = str(R.string.btn_grading).uppercase(),
+                fontFamily = retroBodyFontFamily(),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                letterSpacing = 1.sp,
+                color = c.ink
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (grading.isModified) {
                     TextButton(onClick = onResetGrading) {
-                        Text(str(R.string.reset_action), color = TextSecondary)
+                        Text(
+                            text = str(R.string.reset_action).uppercase(),
+                            fontFamily = retroBodyFontFamily(),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = c.accentOrange
+                        )
                     }
                 }
-                Surface(
+                RetroAmberButton(
                     onClick = onDone,
-                    shape = RoundedCornerShape(10.dp),
-                    color = ApertureGold
+                    minHeight = 36.dp,
+                    contentPaddingHorizontal = 14.dp
                 ) {
                     Text(
-                        text = str(R.string.done),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ObsidianBg,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        text = str(R.string.done).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = c.amberInk
                     )
                 }
             }
         }
 
-        // 4 wheel mode chips
+        Spacer(modifier = Modifier.height(6.dp))
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
                 0 to str(R.string.grading_shadows),
@@ -270,22 +292,13 @@ fun ColorGradingPanel(
                 2 to str(R.string.grading_highlights),
                 3 to str(R.string.grading_global)
             ).forEach { (idx, label) ->
-                val selected = wheelIdx == idx
-                Surface(
-                    onClick = { wheelIdx = idx },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) ApertureGold else PanelElevated,
-                    border = BorderStroke(1.dp, if (selected) ApertureGold else HairlineBorder),
-                    modifier = Modifier.height(36.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (selected) ObsidianBg else TextPrimary
-                        )
-                    }
-                }
+                RetroChip(
+                    label = label,
+                    selected = wheelIdx == idx,
+                    minHeight = 36.dp,
+                    fontSize = 10.sp,
+                    onClick = { wheelIdx = idx }
+                )
             }
         }
 
@@ -295,9 +308,8 @@ fun ColorGradingPanel(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Color Wheel
             Box(
-                modifier = Modifier.size(124.dp),
+                modifier = Modifier.size(116.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(
@@ -362,20 +374,19 @@ fun ColorGradingPanel(
                         radius = radius,
                         center = center
                     )
-                    drawCircle(HairlineBorder, radius = radius, center = center, style = Stroke(width = 1.5.dp.toPx()))
+                    drawCircle(c.edge, radius = radius, center = center, style = Stroke(width = 2.dp.toPx()))
 
-                    // Handle indicator
                     val rad = activeWheel.hue * (PI.toFloat() / 180f)
                     val mag = (activeWheel.saturation / 100f).coerceIn(0f, 1f) * radius
                     val knob = Offset(center.x + cos(rad) * mag, center.y + sin(rad) * mag)
-                    drawCircle(Color.White, radius = 6.dp.toPx(), center = knob, style = Stroke(width = 2.dp.toPx()))
+                    drawCircle(Color.White, radius = 6.dp.toPx(), center = knob, style = Stroke(width = 2.2.dp.toPx()))
                 }
             }
 
             Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                ExposureSlider(
+                RetroSlider(
                     label = str(R.string.grading_luminance),
                     value = activeWheel.luminance,
                     valueRange = -100f..100f,
@@ -383,7 +394,7 @@ fun ColorGradingPanel(
                     onValueChange = { v -> applyWheel(activeWheel.copy(luminance = v)) },
                     onValueChangeFinished = onChangeFinished
                 )
-                ExposureSlider(
+                RetroSlider(
                     label = str(R.string.grading_blending),
                     value = grading.blending,
                     valueRange = 0f..100f,
@@ -395,7 +406,7 @@ fun ColorGradingPanel(
             }
         }
 
-        ExposureSlider(
+        RetroSlider(
             label = str(R.string.grading_balance),
             value = grading.balance,
             valueRange = -100f..100f,

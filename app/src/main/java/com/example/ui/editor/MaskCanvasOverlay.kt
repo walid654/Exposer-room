@@ -247,14 +247,14 @@ fun MaskCanvasOverlay(
 
                 // Start line, center line, end line
                 drawLine(Color.White.copy(alpha = 0.8f), Offset(sx - perpX, sy - perpY), Offset(sx + perpX, sy + perpY), strokeWidth = 1.5.dp.toPx())
-                drawLine(ApertureGold.copy(alpha = 0.7f), Offset(mx - perpX, my - perpY), Offset(mx + perpX, my + perpY), strokeWidth = 1.2.dp.toPx(), pathEffect = dash)
+                drawLine(Color(0xFFF5901E).copy(alpha = 0.7f), Offset(mx - perpX, my - perpY), Offset(mx + perpX, my + perpY), strokeWidth = 1.2.dp.toPx(), pathEffect = dash)
                 drawLine(Color.White.copy(alpha = 0.55f), Offset(ex - perpX, ey - perpY), Offset(ex + perpX, ey + perpY), strokeWidth = 1.2.dp.toPx(), pathEffect = dash)
 
-                drawLine(ApertureGold, Offset(sx, sy), Offset(ex, ey), strokeWidth = 1.8.dp.toPx())
+                drawLine(Color(0xFFF5901E), Offset(sx, sy), Offset(ex, ey), strokeWidth = 1.8.dp.toPx())
 
                 // Handles
                 drawCircle(Color.Black.copy(alpha = 0.55f), 11.dp.toPx(), Offset(sx, sy))
-                drawCircle(ApertureGold, 8.dp.toPx(), Offset(sx, sy))
+                drawCircle(Color(0xFFF5901E), 8.dp.toPx(), Offset(sx, sy))
                 drawCircle(Color.White, 6.dp.toPx(), Offset(mx, my))
                 drawCircle(Color.Black.copy(alpha = 0.55f), 11.dp.toPx(), Offset(ex, ey))
                 drawCircle(Color.White, 8.dp.toPx(), Offset(ex, ey))
@@ -268,7 +268,7 @@ fun MaskCanvasOverlay(
                 val ry = component.radialRadiusY * imgH
 
                 drawOval(
-                    color = ApertureGold,
+                    color = Color(0xFFF5901E),
                     topLeft = Offset(cx - rx, cy - ry),
                     size = Size(rx * 2f, ry * 2f),
                     style = Stroke(width = 1.8.dp.toPx())
@@ -283,7 +283,7 @@ fun MaskCanvasOverlay(
                 )
 
                 // Center, rx, ry handles
-                drawCircle(ApertureGold, 8.dp.toPx(), Offset(cx, cy))
+                drawCircle(Color(0xFFF5901E), 8.dp.toPx(), Offset(cx, cy))
                 drawCircle(Color.White, 7.dp.toPx(), Offset(cx + rx, cy))
                 drawCircle(Color.White, 7.dp.toPx(), Offset(cx, cy + ry))
             }
@@ -293,7 +293,7 @@ fun MaskCanvasOverlay(
                 if (pos != null) {
                     val radiusPx = (brushSize * min(imgW, imgH)).coerceAtLeast(10f)
                     drawCircle(
-                        color = if (brushIsEraser) Color.White else ApertureGold,
+                        color = if (brushIsEraser) Color.White else Color(0xFFF5901E),
                         radius = radiusPx,
                         center = pos,
                         style = Stroke(width = 2.dp.toPx())

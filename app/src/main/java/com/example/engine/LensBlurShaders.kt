@@ -81,6 +81,8 @@ object LensBlurShaders {
 
             float jbSum = 0.0;
             float jbW = 0.0;
+            float outerMatteSum = 0.0;
+            float outerMatteCount = 0.0;
 
             float smoothDepthAcc = 0.0;
             float smoothDepthW = 0.0;
@@ -97,6 +99,11 @@ object LensBlurShaders {
                     vec3 cTap = texture2D(uPass1Tex, rUv).rgb;
                     float mTap = texture2D(uBlurGuideTex, rUv).r;
 
+                    if (dist2 >= 3.9) {
+                        outerMatteSum += mTap;
+                        outerMatteCount += 1.0;
+                    }
+
                     float wG = exp(-dist2 * 0.16);
                     sumC += cTap * wG;
                     sumM += mTap * wG;
@@ -108,7 +115,7 @@ object LensBlurShaders {
                     sumWG += wG;
 
                     vec3 dc = cTap - centerRgb;
-                    float wJb = exp(-dist2 * 0.20) * exp(-dot(dc, dc) / (2.0 * 0.09 * 0.09));
+                    float wJb = exp(-dist2 * 0.22) * exp(-dot(dc, dc) / (2.0 * 0.11 * 0.11));
                     jbSum += mTap * wJb;
                     jbW += wJb;
 
@@ -132,7 +139,8 @@ object LensBlurShaders {
             float invWG = 1.0 / max(sumWG, 1e-5);
             vec3 meanC = sumC * invWG;
             float meanM = sumM * invWG;
-            vec3 dC = max(sumCCDiag * invWG - meanC * meanC, vec3(0.0)) + vec3(0.0025);
+            // Well-regularized covariance prevents background texture/noise from spiking alpha to 1.0
+            vec3 dC = max(sumCCDiag * invWG - meanC * meanC, vec3(0.0)) + vec3(0.012);
             float vrg = sumCRG * invWG - meanC.r * meanC.g;
             float vrb = sumCRB * invWG - meanC.r * meanC.b;
             float vgb = sumCGB * invWG - meanC.g * meanC.b;
@@ -155,8 +163,16 @@ object LensBlurShaders {
             float bCoeff = meanM - dot(aCoeff, meanC);
             float qGuided = clamp(dot(aCoeff, centerRgb) + bCoeff, 0.0, 1.0);
             float mBilateral = (jbW > 1e-5) ? (jbSum / jbW) : cMatte;
-            float mRefined = mix(mBilateral, qGuided, 0.62);
-            float matteOut = smoothstep(0.08, 0.64, mRefined);
+            float mRefined = mix(mBilateral, qGuided, 0.36);
+
+            // Suppress isolated tiny matte specks floating in pure background
+            float outerAvg = outerMatteSum / max(outerMatteCount, 1.0);
+            if (outerAvg < 0.08) {
+                mRefined *= smoothstep(0.02, 0.14, outerAvg);
+            }
+
+            // Balanced Lightroom-style transition centered around 0.50 (no hard 0.64 clipping / halo inflation)
+            float matteOut = smoothstep(0.18, 0.82, mRefined);
 
             float smoothDepth = (smoothDepthW > 1e-5) ? (smoothDepthAcc / smoothDepthW) : centerGuide.g;
             float pureBgDepth = (bgDepthW > 0.02) ? (bgDepthAcc / bgDepthW) : smoothDepth;
@@ -164,7 +180,7 @@ object LensBlurShaders {
             // Treat entire person (head, hair, beard, torso, arms) as one foreground subject at focus depth
             float lockedDepth = smoothDepth;
             if (uFocusSubject > 0.5) {
-                float personLock = smoothstep(0.08, 0.55, matteOut);
+                float personLock = smoothstep(0.10, 0.58, matteOut);
                 lockedDepth = mix(smoothDepth, clamp(uFocalDepth, 0.05, 0.98), personLock);
             }
 
@@ -192,21 +208,21 @@ object LensBlurShaders {
                 return;
             }
             float minDim = min(1.0 / max(uTexelSize.x, 0.0001), 1.0 / max(uTexelSize.y, 0.0001));
-            float dilateStep = clamp(minDim * 0.0016, 1.0, 3.0);
+            float dilateStep = clamp(minDim * 0.0024, 1.5, 4.5);
             vec2 halfPx = uTexelSize * 0.5;
 
             float dilatedMatte = texture2D(uSmoothGuideTex, vTexCoord).r;
             for (int dy = -2; dy <= 2; dy++) {
                 for (int dx = -2; dx <= 2; dx++) {
                     vec2 fxy = vec2(float(dx), float(dy));
-                    if (dot(fxy, fxy) <= 5.1) {
+                    if (dot(fxy, fxy) <= 5.5) {
                         vec2 dUv = clamp(vTexCoord + fxy * dilateStep * uTexelSize, halfPx, 1.0 - halfPx);
                         dilatedMatte = max(dilatedMatte, texture2D(uSmoothGuideTex, dUv).r);
                     }
                 }
             }
-            // Remove entire subject + tight dilated margin before Push-Pull fills from surrounding background only
-            float bgWeight = 1.0 - smoothstep(0.02, 0.08, dilatedMatte);
+            // Remove entire subject + clean dilated margin before Push-Pull fills from surrounding background only
+            float bgWeight = 1.0 - smoothstep(0.015, 0.07, dilatedMatte);
             gl_FragColor = vec4(enc, bgWeight);
         }
     """
@@ -425,12 +441,13 @@ object LensBlurShaders {
                 if (hasDepth) {
                     float farDiff = max(0.0, uBlurDepth.x - bgDepth);
                     float nearDiff = max(0.0, bgDepth - uBlurDepth.x);
-                    float farGrad = smoothstep(0.015, 0.58, farDiff);
-                    float nearGrad = smoothstep(0.06, 0.40, nearDiff) * 0.45;
-                    return clamp(pow(farGrad, 0.92) + nearGrad, 0.0, 1.0);
+                    // Deeper, creamier Lightroom-like bokeh response across typical portrait distances
+                    float farGrad = smoothstep(0.01, 0.42, farDiff);
+                    float nearGrad = smoothstep(0.05, 0.36, nearDiff) * 0.50;
+                    return clamp(pow(farGrad, 0.85) + nearGrad, 0.0, 1.0);
                 } else {
                     float topNorm = mix(uv.y, 1.0 - uv.y, uBlurDepth.z);
-                    return mix(0.06, 1.0, smoothstep(0.95, 0.20, topNorm));
+                    return mix(0.68, 1.0, smoothstep(1.0, 0.35, topNorm));
                 }
             } else {
                 float softSubj = smoothstep(0.05, 0.85, matte);
@@ -445,7 +462,7 @@ object LensBlurShaders {
             float coc = computeLayerCoC(guide, vTexCoord);
 
             float minDim = min(uFullSize.x, uFullSize.y);
-            float maxRadPx = amt * max(4.0, minDim * 0.042);
+            float maxRadPx = amt * max(4.0, minDim * 0.048);
             float radPx = maxRadPx * coc;
 
             if (amt < 0.005 || radPx < 0.35) {
@@ -543,9 +560,11 @@ object LensBlurShaders {
 
                 float occlW = 1.0;
                 if (uBlurParams.w > 0.5 && uBlurParams.z > 0.5) {
+                    // uPyr0..uPyr4 are already Push-Pull inpainted with pure background color, so keep
+                    // a balanced circular kernel for smooth symmetrical Lightroom bokeh right up to hair edges.
                     float tapMatte = texture2D(uSmoothGuideTex, suv).r;
-                    float isRealBg = 1.0 - smoothstep(0.08, 0.55, tapMatte);
-                    occlW = mix(0.04, 1.0, isRealBg);
+                    float isRealBg = 1.0 - smoothstep(0.10, 0.60, tapMatte);
+                    occlW = mix(0.72, 1.0, isRealBg);
                 }
 
                 float tapW = shapeW * hiBoost * occlW;

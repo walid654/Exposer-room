@@ -3,7 +3,7 @@ package com.example.ui.editor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,13 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -39,18 +39,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.CurvePoint
 import com.example.domain.model.ToneCurveParams
 import com.example.engine.CurveLutGenerator
+import com.example.ui.components.RetroAmberButton
 import com.example.ui.i18n.str
-import com.example.ui.theme.ApertureGold
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PanelElevated
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.RetroTheme
+import com.example.ui.theme.retroBodyFontFamily
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -62,6 +59,7 @@ fun ToneCurveEditor(
     onResetCurve: () -> Unit,
     onDone: () -> Unit
 ) {
+    val c = RetroTheme.colors
     var selectedChannel by remember { mutableIntStateOf(0) } // 0=RGB, 1=R, 2=G, 3=B
     val activePoints = when (selectedChannel) {
         1 -> curve.red
@@ -73,7 +71,7 @@ fun ToneCurveEditor(
         1 -> Color(0xFFEF5350)
         2 -> Color(0xFF66BB6A)
         3 -> Color(0xFF42A5F5)
-        else -> Color.White
+        else -> Color(0xFFEEE9DF)
     }
 
     val latestCurve by rememberUpdatedState(curve)
@@ -94,16 +92,16 @@ fun ToneCurveEditor(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(
-                    0 to Color.White,
+                    0 to Color(0xFFEEE9DF),
                     1 to Color(0xFFEF5350),
                     2 to Color(0xFF66BB6A),
                     3 to Color(0xFF42A5F5)
@@ -112,38 +110,52 @@ fun ToneCurveEditor(
                     Surface(
                         onClick = { selectedChannel = idx },
                         shape = CircleShape,
-                        color = if (selected) dotColor.copy(alpha = 0.24f) else PanelElevated,
-                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) dotColor else HairlineBorder),
-                        modifier = Modifier.size(34.dp)
+                        color = if (selected) dotColor.copy(alpha = 0.25f) else c.inset,
+                        border = BorderStroke(
+                            if (selected) 2.dp else 1.dp,
+                            if (selected) c.accentLed else c.edge
+                        ),
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(34.dp)
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(12.dp)
                                     .background(dotColor, CircleShape)
+                                    .border(0.6.dp, Color.Black.copy(alpha = 0.25f), CircleShape)
                             )
                         }
                     }
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (curve.isModified) {
                     TextButton(onClick = onResetCurve) {
-                        Text(str(R.string.reset_action), color = TextSecondary)
+                        Text(
+                            text = str(R.string.reset_action).uppercase(),
+                            fontFamily = retroBodyFontFamily(),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = c.accentOrange
+                        )
                     }
                 }
-                Surface(
+                RetroAmberButton(
                     onClick = onDone,
-                    shape = RoundedCornerShape(10.dp),
-                    color = ApertureGold,
-                    modifier = Modifier.testTag("curve_done_button")
+                    minHeight = 36.dp,
+                    contentPaddingHorizontal = 14.dp,
+                    testTag = "curve_done_button"
                 ) {
                     Text(
-                        text = str(R.string.done),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ObsidianBg,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        text = str(R.string.done).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = c.amberInk
                     )
                 }
             }
@@ -155,7 +167,9 @@ fun ToneCurveEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .background(ObsidianBg, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(c.photoBg)
+                .border(1.dp, c.edge, RoundedCornerShape(10.dp))
                 .padding(8.dp)
         ) {
             Canvas(
@@ -250,17 +264,14 @@ fun ToneCurveEditor(
                 val w = size.width
                 val h = size.height
 
-                // 4x4 grid
                 for (i in 0..4) {
                     val x = w * (i / 4f)
                     val y = h * (i / 4f)
-                    drawLine(HairlineBorder.copy(alpha = 0.6f), Offset(x, 0f), Offset(x, h), strokeWidth = 1.dp.toPx())
-                    drawLine(HairlineBorder.copy(alpha = 0.6f), Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+                    drawLine(Color.White.copy(alpha = 0.16f), Offset(x, 0f), Offset(x, h), strokeWidth = 1.dp.toPx())
+                    drawLine(Color.White.copy(alpha = 0.16f), Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
                 }
-                // Diagonal reference
-                drawLine(TextMuted.copy(alpha = 0.35f), Offset(0f, h), Offset(w, 0f), strokeWidth = 1.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, h), Offset(w, 0f), strokeWidth = 1.dp.toPx())
 
-                // Spline path
                 val lut = CurveLutGenerator.evaluateCurve(activePoints)
                 val path = Path()
                 for (i in 0 until 256 step 4) {
@@ -271,15 +282,14 @@ fun ToneCurveEditor(
                 path.lineTo(w, (1f - lut[255]) * h)
                 drawPath(path, color = channelColor, style = Stroke(width = 2.4.dp.toPx()))
 
-                // Nodes
                 activePoints.forEachIndexed { idx, pt ->
                     val center = Offset(pt.x * w, (1f - pt.y) * h)
-                    drawCircle(ObsidianBg, radius = 7.dp.toPx(), center = center)
+                    drawCircle(c.photoBg, radius = 7.dp.toPx(), center = center)
                     drawCircle(
-                        color = if (idx == draggingIdx) ApertureGold else channelColor,
+                        color = if (idx == draggingIdx) c.accentLed else channelColor,
                         radius = 5.5.dp.toPx(),
                         center = center,
-                        style = Stroke(width = 2.dp.toPx())
+                        style = Stroke(width = 2.2.dp.toPx())
                     )
                 }
             }

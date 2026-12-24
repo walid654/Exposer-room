@@ -1,6 +1,5 @@
 package com.example.ui.editor
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,29 +22,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.FilterHdr
-import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.Gradient
-import androidx.compose.material.icons.outlined.InvertColors
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -55,28 +47,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.EditMask
 import com.example.domain.model.MaskCombineOp
 import com.example.domain.model.MaskComponent
 import com.example.domain.model.MaskToolType
-import com.example.ui.components.ExposureSlider
+import com.example.ui.components.RetroAmberButton
+import com.example.ui.components.RetroButton
+import com.example.ui.components.RetroChip
+import com.example.ui.components.RetroCloseIcon
+import com.example.ui.components.RetroSlider
 import com.example.ui.i18n.str
-import com.example.ui.theme.ApertureGold
 import com.example.ui.theme.CoolCyan
-import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.GreenTint
-import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.IbmPlexMonoFamily
 import com.example.ui.theme.MagentaTint
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PanelElevated
-import com.example.ui.theme.PanelSurfaceVariant
-import com.example.ui.theme.StudioSurface
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.RetroTheme
 import com.example.ui.theme.WarmHighlight
+import com.example.ui.theme.retroBodyFontFamily
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,8 +79,9 @@ fun CreateMaskSheet(
     onSelectTool: (MaskToolType, String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val c = RetroTheme.colors
     val title = when {
-        !isAddingToExisting -> str(R.string.mask_create_title)
+        !isAddingToExisting -> "New Mask"
         combineOp == MaskCombineOp.SUBTRACT -> str(R.string.mask_subtract_title)
         combineOp == MaskCombineOp.INTERSECT -> str(R.string.mask_intersect_title)
         else -> str(R.string.mask_add_title)
@@ -97,101 +90,104 @@ fun CreateMaskSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = StudioSurface,
-        contentColor = TextPrimary
+        containerColor = c.panel,
+        contentColor = c.ink,
+        scrimColor = c.sheetBackdrop,
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Header: Fraunces 900 title + Close X
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = FrauncesFontFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 22.sp,
+                    color = c.ink
+                )
+                RetroButton(
+                    onClick = onDismiss,
+                    minHeight = 40.dp,
+                    cornerRadius = 10.dp,
+                    contentPaddingHorizontal = 10.dp,
+                    contentDescription = str(R.string.close)
+                ) {
+                    RetroCloseIcon(color = c.ink, size = 16.dp)
+                }
+            }
+
+            // 2x2 golden AI mask buttons (● AI + People, Subject, Sky, Background)
+            val sPeople = "People"
+            val sSubject = "Subject"
+            val sSky = "Sky"
+            val sBackground = "Background"
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                AiMaskGridButton(
+                    label = sPeople,
+                    tag = "mask_opt_people",
+                    onClick = { onSelectTool(MaskToolType.PEOPLE, sPeople) },
+                    modifier = Modifier.weight(1f)
+                )
+                AiMaskGridButton(
+                    label = sSubject,
+                    tag = "mask_opt_subject",
+                    onClick = { onSelectTool(MaskToolType.SELECT_SUBJECT, sSubject) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                AiMaskGridButton(
+                    label = sSky,
+                    tag = "mask_opt_sky",
+                    onClick = { onSelectTool(MaskToolType.SELECT_SKY, sSky) },
+                    modifier = Modifier.weight(1f)
+                )
+                AiMaskGridButton(
+                    label = sBackground,
+                    tag = "mask_opt_background",
+                    onClick = { onSelectTool(MaskToolType.SELECT_BACKGROUND, sBackground) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                text = "MANUAL & RANGE",
+                fontFamily = IbmPlexMonoFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                letterSpacing = 1.4.sp,
+                color = c.muted
             )
 
-            // AI Selection Group
-            val sPeople = str(R.string.mask_people)
-            MaskOptionTile(
-                icon = Icons.Outlined.PersonSearch,
-                title = sPeople,
-                subtitle = str(R.string.mask_people_sub),
-                accentDot = true,
-                tag = "mask_opt_people",
-                onClick = { onSelectTool(MaskToolType.PEOPLE, sPeople) }
+            val manualItems = listOf(
+                Triple(Icons.Outlined.Brush, str(R.string.mask_brush), MaskToolType.BRUSH to "mask_opt_brush"),
+                Triple(Icons.Outlined.Gradient, str(R.string.mask_linear_gradient), MaskToolType.LINEAR_GRADIENT to "mask_opt_linear"),
+                Triple(Icons.Outlined.RadioButtonChecked, str(R.string.mask_radial_gradient), MaskToolType.RADIAL_GRADIENT to "mask_opt_radial"),
+                Triple(Icons.Outlined.Colorize, str(R.string.mask_color_range), MaskToolType.COLOR_RANGE to "mask_opt_color_range"),
+                Triple(Icons.Outlined.WbSunny, str(R.string.mask_luminance_range), MaskToolType.LUMINANCE_RANGE to "mask_opt_luma_range")
             )
-            val sSubject = str(R.string.mask_select_subject)
-            MaskOptionTile(
-                icon = Icons.Outlined.AutoFixHigh,
-                title = sSubject,
-                accentDot = true,
-                tag = "mask_opt_subject",
-                onClick = { onSelectTool(MaskToolType.SELECT_SUBJECT, sSubject) }
-            )
-            val sSky = str(R.string.mask_select_sky)
-            MaskOptionTile(
-                icon = Icons.Outlined.FilterHdr,
-                title = sSky,
-                accentDot = true,
-                tag = "mask_opt_sky",
-                onClick = { onSelectTool(MaskToolType.SELECT_SKY, sSky) }
-            )
-            val sBackground = str(R.string.mask_select_background)
-            MaskOptionTile(
-                icon = Icons.Outlined.FlipToBack,
-                title = sBackground,
-                accentDot = true,
-                tag = "mask_opt_background",
-                onClick = { onSelectTool(MaskToolType.SELECT_BACKGROUND, sBackground) }
-            )
-
-            HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(vertical = 2.dp))
-
-            // Manual & Gradient Group
-            val sBrush = str(R.string.mask_brush)
-            MaskOptionTile(
-                icon = Icons.Outlined.Brush,
-                title = sBrush,
-                tag = "mask_opt_brush",
-                onClick = { onSelectTool(MaskToolType.BRUSH, sBrush) }
-            )
-            val sLinear = str(R.string.mask_linear_gradient)
-            MaskOptionTile(
-                icon = Icons.Outlined.Gradient,
-                title = sLinear,
-                tag = "mask_opt_linear",
-                onClick = { onSelectTool(MaskToolType.LINEAR_GRADIENT, sLinear) }
-            )
-            val sRadial = str(R.string.mask_radial_gradient)
-            MaskOptionTile(
-                icon = Icons.Outlined.RadioButtonChecked,
-                title = sRadial,
-                tag = "mask_opt_radial",
-                onClick = { onSelectTool(MaskToolType.RADIAL_GRADIENT, sRadial) }
-            )
-
-            HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(vertical = 2.dp))
-
-            // Range Selection Group
-            val sColorRange = str(R.string.mask_color_range)
-            MaskOptionTile(
-                icon = Icons.Outlined.Colorize,
-                title = sColorRange,
-                tag = "mask_opt_color_range",
-                onClick = { onSelectTool(MaskToolType.COLOR_RANGE, sColorRange) }
-            )
-            val sLumaRange = str(R.string.mask_luminance_range)
-            MaskOptionTile(
-                icon = Icons.Outlined.WbSunny,
-                title = sLumaRange,
-                tag = "mask_opt_luma_range",
-                onClick = { onSelectTool(MaskToolType.LUMINANCE_RANGE, sLumaRange) }
-            )
+            manualItems.forEach { (icon, label, pair) ->
+                val (type, tag) = pair
+                ManualMaskRowButton(
+                    icon = icon,
+                    label = label,
+                    tag = tag,
+                    onClick = { onSelectTool(type, label) }
+                )
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
         }
@@ -199,62 +195,92 @@ fun CreateMaskSheet(
 }
 
 @Composable
-private fun MaskOptionTile(
+private fun AiMaskGridButton(
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = RetroTheme.colors
+    RetroButton(
+        onClick = onClick,
+        modifier = modifier,
+        cornerRadius = 11.dp,
+        edgeDepth = 3.dp,
+        minHeight = 62.dp,
+        topColor = c.goldTop,
+        bottomColor = c.goldBottom,
+        edgeColor = c.goldEdge,
+        contentPaddingHorizontal = 12.dp,
+        testTag = tag
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .background(c.accentOrange, CircleShape)
+                )
+                Text(
+                    text = "AI",
+                    fontFamily = IbmPlexMonoFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.sp,
+                    color = c.goldInk.copy(alpha = 0.85f)
+                )
+            }
+            Text(
+                text = label,
+                fontFamily = retroBodyFontFamily(),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = c.goldInk
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManualMaskRowButton(
     icon: ImageVector,
-    title: String,
-    subtitle: String? = null,
-    accentDot: Boolean = false,
+    label: String,
     tag: String,
     onClick: () -> Unit
 ) {
-    Surface(
+    val c = RetroTheme.colors
+    RetroButton(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = PanelElevated,
-        border = BorderStroke(1.dp, HairlineBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(if (subtitle != null) 58.dp else 52.dp)
-            .testTag(tag)
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 10.dp,
+        edgeDepth = 2.5.dp,
+        minHeight = 48.dp,
+        contentPaddingHorizontal = 14.dp,
+        testTag = tag
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.Start
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = if (accentDot) ApertureGold else TextPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary
-                    )
-                    if (subtitle != null) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
-                    }
-                }
-            }
-            if (accentDot) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(ApertureGold)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = c.accentOrange,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = label,
+                fontFamily = retroBodyFontFamily(),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = c.ink
+            )
         }
     }
 }
@@ -264,6 +290,7 @@ fun MaskingToolPanel(
     uiState: EditorUiState,
     viewModel: EditorViewModel
 ) {
+    val c = RetroTheme.colors
     val masks = uiState.editParams.masks
     val selectedMask = uiState.selectedMask
 
@@ -271,49 +298,48 @@ fun MaskingToolPanel(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = Icons.Outlined.Layers,
                 contentDescription = null,
-                tint = ApertureGold,
-                modifier = Modifier.size(32.dp)
+                tint = c.accentOrange,
+                modifier = Modifier.size(28.dp)
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = str(R.string.mask_empty_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
+                fontFamily = FrauncesFontFamily,
+                fontWeight = FontWeight.Black,
+                fontSize = 18.sp,
+                color = c.ink
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = str(R.string.mask_empty_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                fontFamily = retroBodyFontFamily(),
+                fontSize = 11.sp,
+                color = c.muted,
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Surface(
+            RetroAmberButton(
                 onClick = viewModel::openCreateNewMaskSheet,
-                shape = RoundedCornerShape(12.dp),
-                color = ApertureGold,
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("mask_empty_create_button")
+                minHeight = 44.dp,
+                testTag = "mask_empty_create_button"
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, tint = ObsidianBg)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = str(R.string.mask_create_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ObsidianBg
-                    )
-                }
+                Icon(Icons.Outlined.Add, contentDescription = null, tint = c.amberInk, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "NEW MASK",
+                    fontFamily = retroBodyFontFamily(),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    letterSpacing = 0.8.sp,
+                    color = c.amberInk
+                )
             }
         }
         return
@@ -323,9 +349,10 @@ fun MaskingToolPanel(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 1. Mask Layer Chips + Create (+) button
+        // Mask layer selector row + add button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -334,52 +361,32 @@ fun MaskingToolPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             masks.forEach { mask ->
-                val isSelected = mask.id == selectedMask.id
-                Surface(
-                    onClick = { viewModel.selectMask(mask.id) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) ApertureGold else PanelElevated,
-                    border = BorderStroke(1.dp, if (isSelected) ApertureGold else HairlineBorder),
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = mask.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) ObsidianBg else TextPrimary
-                        )
-                    }
-                }
+                RetroChip(
+                    label = mask.name,
+                    selected = mask.id == selectedMask.id,
+                    minHeight = 38.dp,
+                    fontSize = 10.sp,
+                    onClick = { viewModel.selectMask(mask.id) }
+                )
             }
-
             if (masks.size < 6) {
-                Surface(
+                RetroAmberButton(
                     onClick = viewModel::openCreateNewMaskSheet,
-                    shape = CircleShape,
-                    color = PanelSurfaceVariant,
-                    border = BorderStroke(1.dp, ApertureGold),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("mask_add_new_layer")
+                    minHeight = 38.dp,
+                    contentPaddingHorizontal = 10.dp,
+                    testTag = "mask_add_new_layer"
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = str(R.string.mask_create_title),
-                            tint = ApertureGold,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = str(R.string.mask_create_title),
+                        tint = c.amberInk,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // 2. Mask Actions Row: Overlay, Invert, Add, Subtract, Visibility, Delete
+        // Actions row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -387,70 +394,77 @@ fun MaskingToolPanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ActionChip(
+            RetroChip(
                 label = str(R.string.mask_overlay_toggle),
-                active = uiState.showMaskOverlay,
+                selected = uiState.showMaskOverlay,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
                 onClick = viewModel::toggleMaskOverlay
             )
-            ActionChip(
+            RetroChip(
                 label = str(R.string.mask_invert),
-                active = selectedMask.inverted,
+                selected = selectedMask.inverted,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
                 onClick = viewModel::toggleSelectedMaskInvert
             )
-            ActionChip(
+            RetroChip(
                 label = "+ ${str(R.string.mask_add_btn)}",
-                active = false,
+                selected = false,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
                 onClick = { viewModel.openAddSubtractMaskSheet(MaskCombineOp.ADD) }
             )
-            ActionChip(
+            RetroChip(
                 label = "− ${str(R.string.mask_subtract_btn)}",
-                active = false,
+                selected = false,
+                minHeight = 36.dp,
+                fontSize = 10.sp,
                 onClick = { viewModel.openAddSubtractMaskSheet(MaskCombineOp.SUBTRACT) }
             )
             IconButton(onClick = viewModel::toggleSelectedMaskVisibility) {
                 Icon(
                     imageVector = if (selectedMask.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
                     contentDescription = null,
-                    tint = if (selectedMask.visible) TextPrimary else TextMuted
+                    tint = if (selectedMask.visible) c.ink else c.muted,
+                    modifier = Modifier.size(18.dp)
                 )
             }
             IconButton(onClick = viewModel::deleteSelectedMask) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = str(R.string.mask_delete),
-                    tint = ErrorRed
+                    tint = c.danger,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // 3. Sub-mode selector: Adjust (Light/Color) vs Mask Tool (Brush/Range/Refinement)
+        // Adjust vs Refine Tool tabs
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ModePill(
+            RetroChip(
                 label = str(R.string.mask_tab_adjust),
                 selected = uiState.maskPanelMode == MaskPanelMode.ADJUST,
+                minHeight = 38.dp,
+                fontSize = 11.sp,
                 onClick = { viewModel.setMaskPanelMode(MaskPanelMode.ADJUST) },
                 modifier = Modifier.weight(1f)
             )
-            ModePill(
+            RetroChip(
                 label = str(R.string.mask_tab_refine),
                 selected = uiState.maskPanelMode == MaskPanelMode.TOOL,
+                minHeight = 38.dp,
+                fontSize = 11.sp,
                 onClick = { viewModel.setMaskPanelMode(MaskPanelMode.TOOL) },
                 modifier = Modifier.weight(1f)
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
         if (uiState.maskPanelMode == MaskPanelMode.ADJUST) {
-            MaskAdjustmentsSection(
-                mask = selectedMask,
-                viewModel = viewModel
-            )
+            MaskAdjustmentsSection(mask = selectedMask, viewModel = viewModel)
         } else {
             MaskToolRefinementSection(
                 mask = selectedMask,
@@ -468,7 +482,7 @@ private fun MaskAdjustmentsSection(
     viewModel: EditorViewModel
 ) {
     val adj = mask.adjustments
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_exposure),
         value = adj.exposure,
         valueRange = -5f..5f,
@@ -476,7 +490,7 @@ private fun MaskAdjustmentsSection(
         onValueChange = { v -> viewModel.onMaskAdjustmentLive { it.copy(exposure = v) } },
         onValueChangeFinished = viewModel::onSliderChangeFinished
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_contrast),
         value = adj.contrast,
         valueRange = -100f..100f,
@@ -484,7 +498,7 @@ private fun MaskAdjustmentsSection(
         onValueChange = { v -> viewModel.onMaskAdjustmentLive { it.copy(contrast = v) } },
         onValueChangeFinished = viewModel::onSliderChangeFinished
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_highlights),
         value = adj.highlights,
         valueRange = -100f..100f,
@@ -492,7 +506,7 @@ private fun MaskAdjustmentsSection(
         onValueChange = { v -> viewModel.onMaskAdjustmentLive { it.copy(highlights = v) } },
         onValueChangeFinished = viewModel::onSliderChangeFinished
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_shadows),
         value = adj.shadows,
         valueRange = -100f..100f,
@@ -500,7 +514,7 @@ private fun MaskAdjustmentsSection(
         onValueChange = { v -> viewModel.onMaskAdjustmentLive { it.copy(shadows = v) } },
         onValueChangeFinished = viewModel::onSliderChangeFinished
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_whites),
         value = adj.whites,
         valueRange = -100f..100f,
@@ -508,7 +522,7 @@ private fun MaskAdjustmentsSection(
         onValueChange = { v -> viewModel.onMaskAdjustmentLive { it.copy(whites = v) } },
         onValueChangeFinished = viewModel::onSliderChangeFinished
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_blacks),
         value = adj.blacks,
         valueRange = -100f..100f,
@@ -516,7 +530,7 @@ private fun MaskAdjustmentsSection(
         onValueChange = { v -> viewModel.onMaskAdjustmentLive { it.copy(blacks = v) } },
         onValueChangeFinished = viewModel::onSliderChangeFinished
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_temp),
         value = adj.temperature,
         valueRange = -100f..100f,
@@ -525,7 +539,7 @@ private fun MaskAdjustmentsSection(
         onValueChangeFinished = viewModel::onSliderChangeFinished,
         trackColors = listOf(CoolCyan, Color(0xFF9CA3AF), WarmHighlight)
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_tint),
         value = adj.tint,
         valueRange = -100f..100f,
@@ -534,7 +548,7 @@ private fun MaskAdjustmentsSection(
         onValueChangeFinished = viewModel::onSliderChangeFinished,
         trackColors = listOf(GreenTint, Color(0xFF9CA3AF), MagentaTint)
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_vibrance),
         value = adj.vibrance,
         valueRange = -100f..100f,
@@ -542,7 +556,7 @@ private fun MaskAdjustmentsSection(
         onValueChange = { v -> viewModel.onMaskAdjustmentLive { it.copy(vibrance = v) } },
         onValueChangeFinished = viewModel::onSliderChangeFinished
     )
-    ExposureSlider(
+    RetroSlider(
         label = str(R.string.param_saturation),
         value = adj.saturation,
         valueRange = -100f..100f,
@@ -559,7 +573,7 @@ private fun MaskToolRefinementSection(
     uiState: EditorUiState,
     viewModel: EditorViewModel
 ) {
-    // Component selector pills (useful when Add/Subtract components exist)
+    val c = RetroTheme.colors
     if (mask.components.size > 1) {
         Row(
             modifier = Modifier
@@ -574,55 +588,59 @@ private fun MaskToolRefinementSection(
                     MaskCombineOp.SUBTRACT -> "−"
                     MaskCombineOp.INTERSECT -> "∩"
                 }
-                Surface(
+                RetroButton(
                     onClick = { viewModel.selectMaskComponent(comp.id) },
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isSel) PanelSurfaceVariant else PanelElevated,
-                    border = BorderStroke(1.dp, if (isSel) ApertureGold else HairlineBorder)
+                    minHeight = 36.dp,
+                    topColor = if (isSel) c.goldTop else null,
+                    bottomColor = if (isSel) c.goldBottom else null,
+                    edgeColor = if (isSel) c.goldEdge else null,
+                    contentPaddingHorizontal = 10.dp
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Text(
+                        text = "$prefix ${componentShortName(comp.type)}",
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        color = if (isSel) c.goldInk else c.ink
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(18.dp)
+                            .clickable { viewModel.deleteComponent(comp.id) },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "$prefix ${componentShortName(comp.type)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSel) ApertureGold else TextPrimary
+                        Icon(
+                            imageVector = Icons.Outlined.Remove,
+                            contentDescription = str(R.string.remove),
+                            tint = c.danger,
+                            modifier = Modifier.size(14.dp)
                         )
-                        if (mask.components.size > 1) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Outlined.Remove,
-                                contentDescription = str(R.string.remove),
-                                tint = ErrorRed,
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clickable { viewModel.deleteComponent(comp.id) }
-                            )
-                        }
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
     }
 
     val comp = selectedComp ?: return
     when (comp.type) {
         MaskToolType.BRUSH -> {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionChip(
+                RetroChip(
                     label = str(R.string.mask_brush_paint),
-                    active = !uiState.brushIsEraser,
+                    selected = !uiState.brushIsEraser,
+                    minHeight = 36.dp,
                     onClick = { viewModel.setBrushParams(isEraser = false) }
                 )
-                ActionChip(
+                RetroChip(
                     label = str(R.string.mask_brush_erase),
-                    active = uiState.brushIsEraser,
+                    selected = uiState.brushIsEraser,
+                    minHeight = 36.dp,
                     onClick = { viewModel.setBrushParams(isEraser = true) }
                 )
             }
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_brush_size),
                 value = uiState.brushSize * 100f,
                 valueRange = 2f..22f,
@@ -631,7 +649,7 @@ private fun MaskToolRefinementSection(
                 onValueChange = { viewModel.setBrushParams(size = it / 100f) },
                 onValueChangeFinished = {}
             )
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_brush_feather),
                 value = uiState.brushFeather * 100f,
                 valueRange = 5f..100f,
@@ -640,7 +658,7 @@ private fun MaskToolRefinementSection(
                 onValueChange = { viewModel.setBrushParams(feather = it / 100f) },
                 onValueChangeFinished = {}
             )
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_brush_flow),
                 value = uiState.brushFlow * 100f,
                 valueRange = 10f..100f,
@@ -652,7 +670,7 @@ private fun MaskToolRefinementSection(
         }
 
         MaskToolType.RADIAL_GRADIENT -> {
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_radial_feather),
                 value = comp.radialFeather * 100f,
                 valueRange = 5f..100f,
@@ -676,18 +694,19 @@ private fun MaskToolRefinementSection(
                         .clip(CircleShape)
                         .background(
                             if (comp.colorSampled) Color(comp.colorSampleR, comp.colorSampleG, comp.colorSampleB)
-                            else PanelSurfaceVariant
+                            else c.inset
                         )
-                        .border(1.dp, TextPrimary, CircleShape)
+                        .border(1.dp, c.ink, CircleShape)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = str(R.string.mask_color_pick_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                    fontFamily = retroBodyFontFamily(),
+                    fontSize = 11.sp,
+                    color = c.muted
                 )
             }
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_color_tolerance),
                 value = comp.colorTolerance * 100f,
                 valueRange = 5f..90f,
@@ -701,7 +720,7 @@ private fun MaskToolRefinementSection(
         }
 
         MaskToolType.LUMINANCE_RANGE -> {
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_luma_min),
                 value = comp.lumaMin * 100f,
                 valueRange = 0f..95f,
@@ -712,7 +731,7 @@ private fun MaskToolRefinementSection(
                 },
                 onValueChangeFinished = viewModel::onSliderChangeFinished
             )
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_luma_max),
                 value = comp.lumaMax * 100f,
                 valueRange = 5f..100f,
@@ -723,7 +742,7 @@ private fun MaskToolRefinementSection(
                 },
                 onValueChangeFinished = viewModel::onSliderChangeFinished
             )
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_luma_falloff),
                 value = comp.lumaFalloff * 100f,
                 valueRange = 2f..45f,
@@ -740,7 +759,7 @@ private fun MaskToolRefinementSection(
         MaskToolType.SELECT_SUBJECT,
         MaskToolType.SELECT_SKY,
         MaskToolType.SELECT_BACKGROUND -> {
-            ExposureSlider(
+            RetroSlider(
                 label = str(R.string.mask_ai_edge_refine),
                 value = comp.aiRefineFeather * 100f,
                 valueRange = -100f..100f,
@@ -756,8 +775,9 @@ private fun MaskToolRefinementSection(
         MaskToolType.LINEAR_GRADIENT -> {
             Text(
                 text = "Drag handles on the photo to adjust angle and falloff.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                fontFamily = retroBodyFontFamily(),
+                fontSize = 11.sp,
+                color = c.muted,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
         }
@@ -765,61 +785,11 @@ private fun MaskToolRefinementSection(
 }
 
 @Composable
-private fun ActionChip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (active) ApertureGold.copy(alpha = 0.2f) else PanelElevated,
-        border = BorderStroke(1.dp, if (active) ApertureGold else HairlineBorder),
-        modifier = Modifier.height(48.dp)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (active) ApertureGold else TextPrimary
-            )
-        }
-    }
-}
-
-@Composable
-private fun ModePill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) PanelSurfaceVariant else PanelElevated,
-        border = BorderStroke(1.dp, if (selected) ApertureGold else HairlineBorder),
-        modifier = modifier.height(48.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) ApertureGold else TextSecondary
-            )
-        }
-    }
-}
-
-@Composable
 private fun componentShortName(type: MaskToolType): String = when (type) {
-    MaskToolType.PEOPLE -> str(R.string.mask_people)
-    MaskToolType.SELECT_SUBJECT -> str(R.string.mask_select_subject)
-    MaskToolType.SELECT_SKY -> str(R.string.mask_select_sky)
-    MaskToolType.SELECT_BACKGROUND -> str(R.string.mask_select_background)
+    MaskToolType.PEOPLE -> "People"
+    MaskToolType.SELECT_SUBJECT -> "Subject"
+    MaskToolType.SELECT_SKY -> "Sky"
+    MaskToolType.SELECT_BACKGROUND -> "Background"
     MaskToolType.BRUSH -> str(R.string.mask_brush)
     MaskToolType.LINEAR_GRADIENT -> str(R.string.mask_linear_gradient)
     MaskToolType.RADIAL_GRADIENT -> str(R.string.mask_radial_gradient)

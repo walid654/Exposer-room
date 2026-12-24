@@ -3,7 +3,6 @@ package com.example.ui.library
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,31 +21,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -66,20 +57,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.domain.model.PhotoAsset
-import com.example.ui.components.ApertureLogoMark
+import com.example.ui.components.RetroAmberButton
+import com.example.ui.components.RetroApertureIcon
+import com.example.ui.components.RetroAppBackground
+import com.example.ui.components.RetroButton
+import com.example.ui.components.RetroFolderIcon
+import com.example.ui.components.RetroPanelCard
+import com.example.ui.components.RetroStatusDot
+import com.example.ui.components.RetroThemeToggleButton
+import com.example.ui.components.RetroWordmark
 import com.example.ui.i18n.str
-import com.example.ui.theme.ApertureGold
-import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PanelElevated
-import com.example.ui.theme.StudioSurface
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.FrauncesFontFamily
+import com.example.ui.theme.IbmPlexMonoFamily
+import com.example.ui.theme.RetroTheme
+import com.example.ui.theme.retroBodyFontFamily
 import java.io.File
 
 @Composable
@@ -87,9 +83,11 @@ fun LibraryScreen(
     viewModel: LibraryViewModel,
     onOpenPhoto: (String) -> Unit
 ) {
+    val c = RetroTheme.colors
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val languageCode by viewModel.languageCode.collectAsStateWithLifecycle()
+    val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingDeletePhoto by remember { mutableStateOf<PhotoAsset?>(null) }
 
@@ -122,165 +120,270 @@ fun LibraryScreen(
         }
     }
 
-    Scaffold(
-        containerColor = ObsidianBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            Surface(
-                color = StudioSurface,
-                tonalElevation = 2.dp
+    RetroAppBackground(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                // ===== HEADER: Wordmark + Theme Toggle + Folder Button =====
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ApertureLogoMark(modifier = Modifier.size(30.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = str(R.string.library_title),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = str(R.string.library_subtitle),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ApertureGold
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        RetroWordmark(fontSize = 34.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (languageCode == "bn") str(R.string.library_subtitle).uppercase() else "PHASE 1 STUDIO",
+                            fontFamily = retroBodyFontFamily(),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 10.sp,
+                            letterSpacing = 2.8.sp,
+                            color = c.muted,
+                            maxLines = 1
+                        )
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Language toggle pill (English / Bangla)
-                        Surface(
-                            onClick = {
-                                val next = if (languageCode == "en") "bn" else "en"
-                                viewModel.setLanguage(next)
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            color = PanelElevated,
-                            border = BorderStroke(1.dp, HairlineBorder),
-                            modifier = Modifier.testTag("language_toggle_button")
+                    RetroThemeToggleButton(
+                        isDark = isDarkTheme,
+                        onToggle = viewModel::toggleTheme,
+                        testTag = "home_theme_toggle"
+                    )
+
+                    RetroButton(
+                        onClick = { openDocumentLauncher.launch(arrayOf("image/*")) },
+                        cornerRadius = 10.dp,
+                        edgeDepth = 3.dp,
+                        minHeight = 44.dp,
+                        contentPaddingHorizontal = 12.dp,
+                        testTag = "import_file_button",
+                        contentDescription = str(R.string.import_file)
+                    ) {
+                        RetroFolderIcon(color = c.ink, size = 20.dp)
+                    }
+                }
+
+                // ===== MAIN DARKROOM PANEL =====
+                RetroPanelCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    cornerRadius = 22.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Top panel header: ● DARKROOM + language toggle pill
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Translate,
-                                    contentDescription = str(R.string.language_label),
-                                    tint = ApertureGold,
-                                    modifier = Modifier.size(16.dp)
+                                RetroStatusDot(
+                                    color = c.accentOrange,
+                                    haloColor = c.dotHalo,
+                                    size = 10.dp
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "DARKROOM",
+                                    fontFamily = IbmPlexMonoFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 1.76.sp,
+                                    color = c.ink
+                                )
+                            }
+
+                            // Preserve existing EN / বাংলা toggle in retro style
+                            RetroButton(
+                                onClick = {
+                                    viewModel.setLanguage(if (languageCode == "en") "bn" else "en")
+                                },
+                                cornerRadius = 8.dp,
+                                edgeDepth = 2.dp,
+                                minHeight = 34.dp,
+                                contentPaddingHorizontal = 10.dp,
+                                testTag = "language_toggle_button",
+                                contentDescription = str(R.string.language_label)
+                            ) {
                                 Text(
                                     text = if (languageCode == "en") "EN / বাং" else "বাং / EN",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary
+                                    fontFamily = retroBodyFontFamily(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp,
+                                    color = c.ink
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        IconButton(
-                            onClick = {
-                                openDocumentLauncher.launch(arrayOf("image/*"))
-                            },
-                            modifier = Modifier.testTag("import_file_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.FolderOpen,
-                                contentDescription = str(R.string.import_file),
-                                tint = TextPrimary
+                        // Body: Golden Darkroom Hero (empty) OR Library Grid + compact golden header
+                        if (photos.isEmpty()) {
+                            DarkroomHeroCard(
+                                languageCode = languageCode,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
                             )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                // Compact golden darkroom status strip
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(c.darkroomTop, c.darkroomMid, c.darkroomBottom)
+                                            )
+                                        )
+                                        .border(1.dp, c.goldEdge, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    RetroApertureIcon(
+                                        modifier = Modifier.size(30.dp),
+                                        strokeColor = c.darkroomLogo,
+                                        innerFillColor = c.darkroomBottom
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = str(R.string.empty_library_title),
+                                            fontFamily = FrauncesFontFamily,
+                                            fontWeight = FontWeight.Black,
+                                            fontSize = 16.sp,
+                                            color = c.goldInk,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${photos.size} PHOTO${if (photos.size == 1) "" else "S"} IN LIBRARY",
+                                            fontFamily = IbmPlexMonoFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 10.sp,
+                                            letterSpacing = 1.sp,
+                                            color = c.goldInk.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(minSize = 136.dp),
+                                    contentPadding = PaddingValues(bottom = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                ) {
+                                    items(photos, key = { it.id }) { photo ->
+                                        RetroLibraryPhotoCard(
+                                            photo = photo,
+                                            onClick = { onOpenPhoto(photo.id) },
+                                            onDelete = { pendingDeletePhoto = photo }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Bottom action buttons inside Darkroom card
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            RetroAmberButton(
+                                onClick = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                minHeight = 50.dp,
+                                testTag = if (photos.isEmpty()) "empty_import_photo_button" else "import_photo_fab"
+                            ) {
+                                Text(
+                                    text = "+ ${str(R.string.import_photo).uppercase()}",
+                                    fontFamily = retroBodyFontFamily(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    letterSpacing = 1.04.sp,
+                                    color = c.amberInk
+                                )
+                            }
+
+                            RetroButton(
+                                onClick = { openDocumentLauncher.launch(arrayOf("image/*")) },
+                                modifier = Modifier.fillMaxWidth(),
+                                minHeight = 48.dp,
+                                testTag = "empty_import_file_button"
+                            ) {
+                                Text(
+                                    text = str(R.string.import_file).uppercase(),
+                                    fontFamily = retroBodyFontFamily(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    letterSpacing = 1.04.sp,
+                                    color = c.ink
+                                )
+                            }
                         }
                     }
                 }
             }
-        },
-        floatingActionButton = {
-            if (photos.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    containerColor = ApertureGold,
-                    contentColor = ObsidianBg,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .testTag("import_photo_fab"),
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Outlined.AddPhotoAlternate,
-                            contentDescription = null
-                        )
-                    },
-                    text = {
-                        Text(
-                            text = str(R.string.import_photo),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                )
-            }
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (photos.isEmpty()) {
-                EmptyLibraryState(
-                    onImportGallery = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    onImportFile = {
-                        openDocumentLauncher.launch(arrayOf("image/*"))
-                    }
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 156.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 96.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(photos, key = { it.id }) { photo ->
-                        LibraryPhotoCard(
-                            photo = photo,
-                            onClick = { onOpenPhoto(photo.id) },
-                            onDelete = { pendingDeletePhoto = photo }
-                        )
-                    }
-                }
-            }
 
-            if (uiState.isImporting) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(ObsidianBg.copy(alpha = 0.78f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = ApertureGold)
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(16.dp)
+        )
+
+        if (uiState.isImporting) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(c.sheetBackdrop),
+                contentAlignment = Alignment.Center
+            ) {
+                RetroPanelCard(cornerRadius = 18.dp) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(color = c.accentOrange, strokeWidth = 3.dp)
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
                             text = str(R.string.importing_photo),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary
+                            fontFamily = retroBodyFontFamily(),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            color = c.ink
                         )
                     }
                 }
@@ -291,11 +394,27 @@ fun LibraryScreen(
     pendingDeletePhoto?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDeletePhoto = null },
-            containerColor = PanelElevated,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
-            title = { Text(str(R.string.remove_confirm_title)) },
-            text = { Text(str(R.string.remove_confirm_body)) },
+            containerColor = c.panel,
+            titleContentColor = c.ink,
+            textContentColor = c.muted,
+            shape = RoundedCornerShape(18.dp),
+            title = {
+                Text(
+                    text = str(R.string.remove_confirm_title),
+                    fontFamily = FrauncesFontFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 20.sp,
+                    color = c.ink
+                )
+            },
+            text = {
+                Text(
+                    text = str(R.string.remove_confirm_body),
+                    fontFamily = retroBodyFontFamily(),
+                    fontSize = 12.sp,
+                    color = c.muted
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -303,12 +422,22 @@ fun LibraryScreen(
                         pendingDeletePhoto = null
                     }
                 ) {
-                    Text(str(R.string.remove), color = ErrorRed)
+                    Text(
+                        text = str(R.string.remove).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.danger
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeletePhoto = null }) {
-                    Text(str(R.string.cancel), color = TextPrimary)
+                    Text(
+                        text = str(R.string.cancel).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.ink
+                    )
                 }
             }
         )
@@ -316,190 +445,169 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun EmptyLibraryState(
-    onImportGallery: () -> Unit,
-    onImportFile: () -> Unit
+private fun DarkroomHeroCard(
+    languageCode: String,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(116.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            ApertureGold.copy(alpha = 0.16f),
-                            PanelElevated
-                        )
-                    )
+    val c = RetroTheme.colors
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.verticalGradient(
+                    0f to c.darkroomTop,
+                    0.45f to c.darkroomMid,
+                    1f to c.darkroomBottom
                 )
-                .border(1.dp, HairlineBorder, CircleShape),
-            contentAlignment = Alignment.Center
+            )
+            .border(1.dp, c.goldEdge, RoundedCornerShape(14.dp))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            ApertureLogoMark(modifier = Modifier.size(64.dp), ringAlpha = 0.28f)
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Text(
-            text = str(R.string.empty_library_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = TextPrimary,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = str(R.string.empty_library_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        Button(
-            onClick = onImportGallery,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = ApertureGold,
-                contentColor = ObsidianBg
-            ),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth(0.78f)
-                .height(52.dp)
-                .testTag("empty_import_photo_button")
-        ) {
-            Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(str(R.string.import_photo), style = MaterialTheme.typography.labelLarge)
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedButton(
-            onClick = onImportFile,
-            border = BorderStroke(1.dp, HairlineBorder),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth(0.78f)
-                .height(48.dp)
-                .testTag("empty_import_file_button")
-        ) {
-            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = TextPrimary)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(str(R.string.import_file), color = TextPrimary)
+            RetroApertureIcon(
+                modifier = Modifier.size(100.dp),
+                strokeColor = c.darkroomLogo,
+                innerFillColor = c.darkroomBottom
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = str(R.string.empty_library_title),
+                fontFamily = if (languageCode == "bn") retroBodyFontFamily() else FrauncesFontFamily,
+                fontWeight = FontWeight.Black,
+                fontSize = 29.sp,
+                lineHeight = 31.sp,
+                letterSpacing = (-0.5).sp,
+                color = c.goldInk,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = str(R.string.empty_library_body),
+                fontFamily = retroBodyFontFamily(),
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                lineHeight = 19.sp,
+                color = c.goldInk,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
 
 @Composable
-private fun LibraryPhotoCard(
+private fun RetroLibraryPhotoCard(
     photo: PhotoAsset,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = PanelElevated),
-        border = BorderStroke(1.dp, HairlineBorder),
+    val c = RetroTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(0.85f)
+            .aspectRatio(0.86f)
+            .shadow(3.dp, shape, ambientColor = c.panelShadow, spotColor = c.panelShadow)
+            .clip(shape)
+            .background(c.photoBg)
+            .border(1.5.dp, c.edge.copy(alpha = 0.7f), shape)
             .clickable(onClick = onClick)
             .testTag("library_photo_card_${photo.id}")
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = File(photo.proxyFilePath),
-                contentDescription = photo.displayName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+        AsyncImage(
+            model = File(photo.proxyFilePath),
+            contentDescription = photo.displayName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
 
-            // Bottom gradient scrim for metadata legibility
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))
-                        )
+        // Bottom warm dark scrim
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color(0xCC1E1810))
                     )
+                )
+        )
+
+        // Top badges & delete icon button (48.dp touch target)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (photo.editParams.isEdited) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .background(c.badgeBg, RoundedCornerShape(5.dp))
+                        .border(0.8.dp, c.goldEdge, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = str(R.string.edited_badge).uppercase(),
+                        fontFamily = retroBodyFontFamily(),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                        color = c.badgeInk
+                    )
+                }
+            } else {
+                Spacer(Modifier.width(1.dp))
+            }
+
+            IconButton(onClick = onDelete) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(Color(0xB31E1810), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = str(R.string.remove_from_library),
+                        tint = Color(0xFFEEE9DF),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 9.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = photo.displayName,
+                fontFamily = IbmPlexMonoFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                color = Color(0xFFEEE9DF),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-
-            // Top badges & Delete button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .padding(6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (photo.editParams.isEdited) {
-                    Box(
-                        modifier = Modifier
-                            .background(ApertureGold.copy(alpha = 0.92f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = str(R.string.edited_badge),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = ObsidianBg
-                        )
-                    }
-                } else {
-                    Spacer(Modifier.width(1.dp))
-                }
-
-                IconButton(onClick = onDelete) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .background(ObsidianBg.copy(alpha = 0.65f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = str(R.string.remove_from_library),
-                            tint = TextPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            // Bottom file name & megapixels
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomStart)
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = photo.displayName,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${photo.width}×${photo.height} • ${String.format("%.1f", photo.megapixels)} MP",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    maxLines = 1
-                )
-            }
+            Text(
+                text = "${photo.width}×${photo.height} • ${String.format("%.1f", photo.megapixels)} MP",
+                fontFamily = IbmPlexMonoFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 9.sp,
+                color = Color(0xFFD5CEBF),
+                maxLines = 1
+            )
         }
     }
 }
